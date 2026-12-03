@@ -37,7 +37,13 @@ if(renderer) {
     $('equip').textContent=active?'ÉQUIPÉ EN COURSE ✓':kind==='cop'?'ÉQUIPER LA PATROUILLE':'ÉQUIPER CE STYLE';
     $('equip').disabled=active;$('mixed').hidden=kind!=='cop';$('mixed').setAttribute('aria-pressed',String(saved.cop==='mixed'));
     $('skinStatus').textContent=kind==='cop'&&saved.cop==='mixed'?'Patrouille tirée au sort au départ. Deux douanes restent banalisées.':active?'Ce style sera utilisé à votre prochaine course.':'La prévisualisation est prête. Équipez ce style pour courir.';
-    const query=new URLSearchParams({car:saved.fld,patrol:saved.cop});for(const a of document.querySelectorAll('a[href^="../course.html"]'))a.href='../course.html?'+query;
+    const rims=$('masteryRims');
+    rims.hidden=kind!=='fld'||!championship.data.mastery;
+    rims.setAttribute('aria-pressed',String(championship.data.rims));
+    if(kind==='fld')setMasteryRims(cars.get(selected.id),championship.data.rims);
+    const raceQuery=new URLSearchParams({car:saved.fld,patrol:saved.cop});
+    for(const a of document.querySelectorAll('.wordmark,.back,#unavailable a'))a.href=backToChampionship?'../championnat.html':'../course.html?'+raceQuery;
+    document.querySelector('.back').textContent=backToChampionship?'RETOUR AU CHAMPIONNAT ↗':'RETOUR À LA COURSE ↗';
   }
   function select(s){
     selected=s;kind=s.kind;
