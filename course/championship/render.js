@@ -116,28 +116,25 @@ export function createScene(canvas, track, appearance, rims = false) {
   });
   const plane = own(new T.PlaneGeometry(1,1));
   const box = own(new T.BoxGeometry(1,1,1));
-  const lowPaint = own(new T.MeshLambertMaterial({color:'#ddd9e8'}));
+  const lowPaint = own(new T.MeshLambertMaterial());
   const lowGlass = own(new T.MeshLambertMaterial({color:'#1d2434'}));
   const tailMat = own(new T.MeshBasicMaterial({color:'#ff545f',toneMapped:false}));
   const darkWheel = own(new T.MeshLambertMaterial({color:'#151526'}));
-  const shellColors = ['#9ca5c0','#a171b1','#c84c77','#6caac1','#d3865d','#9089ab'];
-  const coarse = Array.from({length:10},(_,i) => {
-    const root = new T.Group();
-    root.visible = false;
-    scene.add(root);
-    for (const [material,x,y,z,w,h,d] of [
-      [lowPaint,0,.53,0,1.98,.49,4.0],[lowGlass,0,.91,-.12,1.44,.38,1.66],
-      [darkWheel,-.86,.26,0,.26,.56,3.04],[darkWheel,.86,.26,0,.26,.56,3.04],
-      [tailMat,-.61,.62,-2.015,.49,.063,.029],[tailMat,.61,.62,-2.015,.49,.063,.029]
-    ]) {
-      const paint = material === lowPaint ? own(lowPaint.clone()) : material;
-      if (paint !== material) paint.color.set(shellColors[i%shellColors.length]);
-      const mesh = new T.Mesh(box,paint);
-      mesh.position.set(x,y,z);
-      mesh.scale.set(w,h,d);
-      root.add(mesh);
-    }
-    return root;
+  const shellColors = ['#9ca5c0','#a171b1','#c84c77','#6caac1','#d3865d','#9089ab'].map(color => new T.Color(color));
+  const chassis = new T.Object3D();
+  const partMatrix = new T.Matrix4();
+  const coarse = [
+    [lowPaint,0,.53,0,1.98,.49,4.0],[lowGlass,0,.91,-.12,1.44,.38,1.66],
+    [darkWheel,-.86,.26,0,.26,.56,3.04],[darkWheel,.86,.26,0,.26,.56,3.04],
+    [tailMat,-.61,.62,-2.015,.49,.063,.029],[tailMat,.61,.62,-2.015,.49,.063,.029]
+  ].map(([material,x,y,z,w,h,d]) => {
+    const mesh = own(new T.InstancedMesh(box,material,9));
+    const local = new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z);
+    mesh.count = 0;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return {mesh,local,colored:material === lowPaint};
   });
 
   function floorLight(color, opacity) {
@@ -227,7 +224,7 @@ export function createScene(canvas, track, appearance, rims = false) {
   const target = new T.Vector3(), look = new T.Vector3();
   const gantries = track.structures.map(([node]) => track.nodes[node]);
   function draw(race, dt) {
-    resize(quality.update(dt,race.state === 'RACE'));
+    resize(quality.update(Math.min(dt,.15),race.state === 'RACE'));
     const reduced = reducedMotion.matches;
     const p = race.player, finish = cityShot && (race.state === 'ARRIVAL' || race.cinematic > 0);
     const reveal = finish && reduced ? 1 : finish ? T.MathUtils.smoothstep(race.cinematic,.50,2.38) : 0;
@@ -259,21 +256,22 @@ export function createScene(canvas, track, appearance, rims = false) {
     centered = true;
     sky.position.copy(camera.position);
     scene.fog.density = T.MathUtils.lerp(fogDensity,Math.min(fogDensity,.0053),reveal);
-    course.update(reveal > .5 ? 0 : p.s,mode === 'pixel',race.time,reduced);
+    const compact = mode === 'pixel' || (mode === 'adaptive' && quality.level === 0);
+    course.update(reveal > .5 ? 0 : p.s,compact,race.time,reduced);
+    let coarseCount = 0;
 
     for (const car of race.pack) {
       const gap = separation(car.s,p.s,track.length);
-      const far = car !== p && (Math.abs(gap) > (mode === 'pixel' ? 15 : 48) || Math.abs(car.x-p.x) > track.width * 1.65);
+      const far = car !== p && (Math.abs(gap) > (compact ? 15 : 48) || Math.abs(car.x-p.x) > track.width * 1.65);
       const visible = gap > -38 && gap < 264 && (!finish || car === p || gap > 7);
-      const mesh = far ? coarse[car.id] : detailed[car.id];
+      const mesh = far ? chassis : detailed[car.id];
       detailed[car.id].visible = visible && !far;
-      coarse[car.id].visible = visible && far;
       if (!visible) {
         if (tailGlows[car.id]) tailGlows[car.id].visible = false;
         continue;
       }
       if (!far) {
-        setVehicleDetail(mesh,car !== p && (gap > 23 || mode === 'pixel'));
+        setVehicleDetail(mesh,car !== p && (gap > 23 || compact));
         for (const wheel of mesh.userData.wheels) {
           wheel.rolling.rotation.x = (wheel.rolling.rotation.x+car.speed*dt/.363)%(Math.PI*2);
           if (wheel.front) wheel.steering.rotation.y = -car.steer*.27;
@@ -283,6 +281,14 @@ export function createScene(canvas, track, appearance, rims = false) {
       const at = track.sample(car.s,car.x);
       mesh.position.set(at.x,at.y+.04,at.z);
       mesh.rotation.set(-at.pitch,at.angle-car.steer*.085-(car.drift || 0)*car.steer*.2,car.steer*.032,'YXZ');
+      if (far) {
+        chassis.updateMatrix();
+        for (const part of coarse) {
+          part.mesh.setMatrixAt(coarseCount,partMatrix.multiplyMatrices(chassis.matrix,part.local));
+          if (part.colored) part.mesh.setColorAt(coarseCount,shellColors[car.id%shellColors.length]);
+        }
+        coarseCount++;
+      }
       const reflection = tailGlows[car.id];
       if (reflection) {
         const surface = track.sample(car.s-5,car.x);
@@ -292,6 +298,12 @@ export function createScene(canvas, track, appearance, rims = false) {
         reflection.rotation.x = -Math.PI/2 - surface.pitch;
         reflection.material.opacity = car.braking ? .63 : .35;
       }
+    }
+    for (const part of coarse) {
+      part.mesh.count = coarseCount;
+      if (!coarseCount) continue;
+      part.mesh.instanceMatrix.needsUpdate = true;
+      if (part.colored) part.mesh.instanceColor.needsUpdate = true;
     }
     for (const {side,light} of headlights) {
       const head = track.sample(p.s+11,p.x*.90+side*1.14);
@@ -307,7 +319,7 @@ export function createScene(canvas, track, appearance, rims = false) {
       const at = track.sample(patrol.s,patrol.x);
       mesh.position.set(at.x,at.y+.04,at.z);
       mesh.rotation.set(-at.pitch,at.angle,0,'YXZ');
-      setVehicleDetail(mesh,mode === 'pixel' || distance > 29);
+      setVehicleDetail(mesh,compact || distance > 29);
       mesh.userData.blue.visible = reduced || Math.floor(race.time*9)%2 === 0;
       mesh.userData.red.visible = !mesh.userData.blue.visible;
     });
@@ -319,7 +331,7 @@ export function createScene(canvas, track, appearance, rims = false) {
       beacon.material.opacity = race.pressure/210*(.60+.40*Math.sin(race.time*23)**2);
     }
     if (rain) {
-      const count = mode === 'pixel' || reduced ? Math.min(Math.round(62*weather.rain),rain.drops.length) : rain.drops.length;
+      const count = compact || reduced ? Math.min(Math.round(62*weather.rain),rain.drops.length) : rain.drops.length;
       const origin = track.sample(p.s+20,p.x);
       for (let i=0;i<count;i++) {
         const {x,y,z,size} = rain.drops[i];
