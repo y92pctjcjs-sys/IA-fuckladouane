@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {victoryPose,victoryShot,victorySample,createVictoryTail} from './victory-drive.js?v=oculaire-victory-006';
 import {createVictoryRoad} from './victory-road.js?v=oculaire-victory-006';
 import {sample, LENGTH, BLOCKADES, STAGES, stageAt, sectorAt} from './track.js?v=fld-route-003';
+import {setMasteryRims} from './mastery-rims.js?v=motor-club-3';
 import {createVehicle,animateVehicle} from './models.js?v=fld-route-003';
 import {asphaltMaterial,industrialMaterial,facadeMaterial,surface,environmentTexture,softTexture} from './materials.js?v=fld-route-003';
 import {createDrivingEffects} from './effects.js?v=fld-route-003';
@@ -278,7 +279,7 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
   return {
     render(r, elapsed = 1 / 60) {
       const renderDelta=r.state==='PAUSE'?0:Math.min(.1,Math.max(0,elapsed));
-      const tail=victoryTail.update(r,renderDelta),drive=victoryPose(r,tail),carShot=victoryShot(r,camera.aspect,reduced,tail);
+      const tail=victoryTail.update(r,reduced?0:renderDelta),drive=victoryPose(r,tail),carShot=victoryShot(r,camera.aspect,reduced,tail);
       const love = r.result?.ending === 'love' && ['ARRIVAL', 'RESULTS', 'PAUSE'].includes(r.state);
       const ending = r.result && r.state !== 'RACE';
       let s = r.s, lateral = r.x, yaw = r.yaw;
@@ -351,6 +352,7 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
       if(marked!==cops[0].userData.skin)replace(cops[0],'cop',0,marked);
       appearance={...next};reportAppearance();
     },
+    setRims(enabled) {setMasteryRims(player,enabled);setMasteryRims(waitingCar,enabled);},
     reset() { initialized = false; effects.clear();oculaire.reset();victoryTail.reset();victoryInspection=null;victoryRoad.setVisible(false);player.visible=true;stranger.visible=true;for(const vehicle of [...traffic,...cops])resetRoadPrototype(vehicle);stranger.position.set(-2,0,-1);playerPerson.visible=false; },
     configure(settings) {reduced=settings.reduced;sky.setReduced(reduced);oculaire.setReduced(reduced);quality.setMode(settings.quality);renderer.setPixelRatio(Math.min(devicePixelRatio||1,quality.ratio));resize();},
     get metrics(){return {fps:quality.fps===null?null:Math.round(quality.fps),level:quality.level,ratio:Math.min(devicePixelRatio||1,quality.ratio),chunks:chunks.filter(c=>Number.isFinite(c.s)).length,calls:renderer.info.render?.calls??null,triangles:renderer.info.render?.triangles??null,geometries:renderer.info.memory?.geometries??null};},

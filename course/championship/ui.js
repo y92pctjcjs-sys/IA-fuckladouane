@@ -28,6 +28,7 @@ export function mountUI(root) {
           <div class="selection"><h2 id="trackTitle"></h2><p id="trackCue"></p></div>
           <button class="primary" id="start" type="button">Prendre le départ <span aria-hidden="true">↗︎</span></button>
           <p id="setup"></p>
+          <a class="pit-garage" href="./course/garage.html?v=motor-club-3&retour=championnat">Garage</a>
           <p id="loadStatus" role="status"></p>
           <div id="error" hidden><p id="errorMessage" role="status"></p><a href="./index.html?bureau=arcade#main">Ouvrir l’arcade 2D</a></div>
         </div>
@@ -64,16 +65,18 @@ export function mountUI(root) {
       </section>
       <section id="results" class="overlay-panel results" tabindex="-1" aria-labelledby="finishTitle" hidden>
         <div class="result-title"><strong id="finishPlace"></strong><div><h2 id="finishTitle"></h2><p id="finishTown"></p></div></div>
-        <div class="stats" id="stats"></div>
-        <p id="tip"></p>
-        <p id="variantReward" hidden></p>
         <div class="result-action">
-          <button class="primary" id="next" type="button" hidden>Prochain circuit <span aria-hidden="true">↗︎</span></button>
+          <button class="primary" id="replay" type="button">Rejouer</button>
+          <button class="secondary" id="next" type="button" hidden>Prochain circuit <span aria-hidden="true">↗︎</span></button>
           <button class="secondary" id="tryVariant" type="button" hidden>Essayer la variante</button>
-          <button class="secondary" id="replay" type="button">Rejouer</button>
           <button class="secondary" id="back" type="button">Championnat</button>
           <a class="secondary bureau-link" href="./index.html">Retour au Bureau</a>
         </div>
+        <div class="stats" id="stats"></div>
+        <p id="tip"></p>
+        <p id="variantReward" hidden></p>
+        <a class="pit-garage" id="masteryReward" href="./course/garage.html?v=motor-club-3&retour=championnat" hidden>Jantes Circuit 89 débloquées · Voir au garage</a>
+        <p id="timeRecord" hidden></p>
         <details><summary>Repères de freinage et contacts</summary><div id="report"></div></details>
       </section>
     </main>
@@ -119,7 +122,9 @@ export function paintMenu(ui, index, data, selected = '') {
   const layout = options.find(option => option.id === selected);
   ui.trackTitle.textContent = stages[index].title;
   ui.trackCue.textContent = layout.cue;
-  ui.posterStatus.hidden = !data.posters[index];
+  ui.posterStatus.hidden = index !== 0 && !data.posters[index];
+  ui.posterStatus.textContent = data.posters[index] ? 'Pancarte FLD repérée' :
+    'Jantes Circuit 89 · Repérez la pancarte et terminez le circuit de base sans pénalité.';
   for (const [i,option] of options.entries()) {
     const button = ui.variantButtons[i];
     const record = data.variants[option.id];
@@ -204,9 +209,14 @@ export function paintRace(ui, race, place) {
   }
 }
 
-export function paintResults(ui, race, index, data, selected, initialVariants) {
+export function paintResults(ui, race, index, data, selected, initialVariants, initialMastery, previousBest) {
   const r = race.result;
   ui.finishPlace.textContent = 'P' + r.position;
+  ui.masteryReward.hidden = initialMastery || !data.mastery;
+  ui.timeRecord.hidden = r.training;
+  ui.timeRecord.textContent = r.corrected < (previousBest ?? Infinity)
+    ? 'Record pour ce règlement · ' + clockText(r.corrected)
+    : 'Votre record pour ce règlement · ' + clockText(previousBest);
   ui.finishTitle.textContent = stages[index].title;
   const current = variants[index].find(v => v.id === selected);
   const added = variants[index].filter(v => variantOpen(index,v.id,data) && !initialVariants.includes(v.id));

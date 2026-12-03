@@ -148,3 +148,69 @@ test('a rear impact differs from a forced pass, and training drops damage and ti
   assert.equal(training.penalties,0);
   assert.equal(training.player.health,100);
 });
+
+test('all eight layouts finish with the same times and contacts at 30, 60 and 120 frame updates', async () => {
+  const {configureVariant, variants} = await import('../championship/variants.js');
+  const {separation} = await import('../championship/track.js');
+  for (const [index, stage] of stages.entries()) {
+    const config = (await stage.load()).default;
+    for (const variant of [undefined,...variants[index]]) {
+      const track = buildTrack(configureVariant(config,variant));
+      const tag = variant?.id ?? stage.title;
+      for (const bend of track.bends) {
+        assert.ok(Math.abs(separation(bend.entry,bend.brake100,track.length)-100)<1e-8,tag);
+        assert.ok(Math.abs(separation(bend.entry,bend.brake50,track.length)-50)<1e-8,tag);
+      }
+      if (variant?.reverse) {
+        const original = tracks[index];
+        assert.ok(Math.abs(track.length-original.length)<1e-8,tag);
+        assert.ok(Math.abs(separation(track.poster.s,-original.poster.s,track.length))<1e-8,tag);
+      }
+      function run(rate) {
+        const race = createChampionshipRace(track,{...defaults,laps:2},0);
+        let debt = 0;
+        for (let frame=0;frame<rate*200 && race.state !== 'RESULTS';frame++) {
+          debt += 1/rate;
+          while (debt+1e-10 >= STEP) {
+            const p = race.player, ahead = track.guideAt(p.s+p.speed*.72);
+            const steer = clamp(-p.x*.60-p.vx*.12-ahead.curve*p.speed*p.speed*.033,-.94,.94);
+            stepChampionship(race,STEP,{steer,nitro:ahead.passing&&p.nitro>18,
+              brake:p.speed>ahead.pace+3&&!ahead.passing,drift:false});
+            debt -= STEP;
+          }
+        }
+        assert.equal(race.state,'RESULTS',tag);
+        assert.equal(race.result.times.length,2,tag);
+        return race.result;
+      }
+      const reference = run(60);
+      assert.deepEqual(run(30),reference,tag);
+      assert.deepEqual(run(120),reference,tag);
+    }
+  }
+});
+
+test('Circuit 89 rewards a clean race with its poster and records times per ruleset', async () => {
+  const {SAVE_KEY,timeCategory} = await import('../championship/save.js');
+  const saved = memory([[SAVE_KEY,JSON.stringify({unlocked:1,places:[4],settings:{graphics:'hd'}})]]);
+  const garage = createChampionshipSave(saved);
+  const two = timeCategory(0,'',{...defaults,laps:2},0);
+  const three = timeCategory(0,'',defaults,0);
+  const rain = timeCategory(0,'piste-detrempee',defaults,0);
+  const expert = timeCategory(0,'',defaults,2);
+  const result = (corrected,penalties=0,training=false) => ({corrected,penalties,training,position:4});
+  assert.equal(garage.equipRims(true),false);
+  assert.equal(garage.complete(0,result(140),'0','',three).mastery,false);
+  garage.discover(0);
+  assert.equal(garage.complete(0,result(135,2),'0','',three).mastery,false);
+  assert.equal(garage.complete(0,result(110,0,true),'0','',three).mastery,false);
+  assert.equal(garage.complete(0,result(125),'0','',three).mastery,true);
+  garage.complete(0,result(79),'0','',two);
+  garage.complete(0,result(132),'0','piste-detrempee',rain);
+  garage.complete(0,result(117),'2','',expert);
+  assert.equal(garage.equipRims(true),true);
+  const reload = createChampionshipSave(saved).data;
+  assert.equal(reload.rims,true);
+  assert.equal(reload.settings.graphics,'hd');
+  assert.deepEqual(reload.times,{[three]:125,[two]:79,[rain]:132,[expert]:117});
+});

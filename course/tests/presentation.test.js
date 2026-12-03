@@ -51,8 +51,10 @@ test('the victory entry refreshes changed modules without invalidating the stabl
  const seen=new Set(),visit=path=>{
   if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
   for(const match of source.matchAll(/'\.\/([^']+\.js(?:\?[^']+)?)'/g)){
-   if(match[1].startsWith('vendor/')||match[1].startsWith('assets/'))continue;
-   assert.ok(match[1].endsWith('?v='+(changed.has(match[1].split('?')[0])?'oculaire-victory-006':'fld-route-003')),`${path} must not request a stale ${match[1]}`);visit(match[1].split('?')[0]);
+   if(match[1].startsWith('vendor/')||match[1].startsWith('assets/')||path.startsWith('championship/'))continue;
+   const file=match[1].split('?')[0];
+   const version=['championship/save.js','mastery-rims.js'].includes(file) ? 'motor-club-3' : changed.has(file) ? 'oculaire-victory-006' : 'fld-route-003';
+   assert.ok(match[1].endsWith('?v='+version),`${path} must not request a stale ${match[1]}`);visit(match[1].split('?')[0]);
   }
  };
  visit('boot.js');assert.ok(seen.has('pursuit.js')&&seen.has('posters.js')&&seen.has('results.js'));

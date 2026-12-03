@@ -427,3 +427,8 @@ body:not(.racing) #app {
   #hud { top: calc(var(--safe-top) + 52px); }
   #coach { max-width: 31ch; }
 }
+
+.pit-garage { display: inline-flex; align-items: center; min-height: 44px; color: var(--gold); text-decoration: underline; }
+#timeRecord { color: var(--gold); font-size: 13px; }
+
+.result-action { margin-bottom: 12px; }

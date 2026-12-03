@@ -5,20 +5,20 @@ import {stages} from './catalog.js';
 import {configureVariant, variantOpen, variants} from './variants.js';
 import {buildTrack, separation, wrap} from './track.js';
 import {createChampionshipRace, livePlace, stepChampionship, STEP} from './race.js';
-import {createChampionshipSave, SAVE_KEY} from './save.js';
+import {createChampionshipSave, SAVE_KEY, timeCategory} from './save.js';
 import {mountUI, paintMenu, paintRace, paintResults, paintSettings} from './ui.js';
 
 let storage;
 try { storage = window.localStorage; } catch { /* Continue without storage in private views. */ }
 const save = createChampionshipSave(storage);
-const appearance = createAppearance(storage).data;
 const canvas = document.querySelector('#world');
 const ui = mountUI(document.querySelector('#app'));
 const audio = createAudio(togglePauseOnInterruption);
-const input = createInput(ui.controls,togglePause,() => ({sensitivity:save.data.settings.sensitivity}));
+let liveControls = save.data.settings;
+const input = createInput(ui.controls,togglePause,() => liveControls);
 let index = 0, variant = '', loadedCourse = '', scene, track, race, previousState, frame;
 let contextLost = false, loading = false, startedAt = 0, lastRender = null, debt = 0, lastHUD = -1;
-let completed, posterSaved, initialVariants, lastCue;
+let completed, posterSaved, initialVariants, lastCue, initialMastery, category, previousBest;
 const aria = (el,key,value) => el.setAttribute(key,String(value));
 const rendererModule = () => import('./render.js');
 const prepared = new Map();
@@ -49,6 +49,7 @@ function disposeScene() {
 
 function applySettings() {
   const {settings} = save.data;
+  liveControls = settings;
   if (canvas.dataset.graphics !== settings.graphics && scene) {
     canvas.dataset.graphics = settings.graphics;
     scene.setMode(settings.graphics);
@@ -98,27 +99,31 @@ async function startRace() {
   ui.error.hidden = true;
   ui.start.disabled = ui.replay.disabled = true;
   ui.loadStatus.textContent = 'Chargement du circuit…';
-  ui.menu.setAttribute('aria-busy','true');
   const startLabel = ui.start.firstChild;
   const startText = startLabel.nodeValue;
   startLabel.nodeValue = 'Chargement ';
   cancelAnimationFrame(frame);
   input.clear();
   try {
-    const course = index + '/' + variant;
+    save.refresh();
+    const data = save.data;
+    const appearance = createAppearance(storage ?? null).data;
+    const course = [index,variant,appearance.fld,appearance.cop,data.rims].join('/');
     if (loadedCourse !== course) {
       disposeScene();
       const [{default:config},{createScene}] = await prepareCourse(index);
       const layout = variants[index].find(v => v.id === variant);
       track = buildTrack(configureVariant(config,layout));
-      scene = createScene(canvas,track,appearance);
+      scene = createScene(canvas,track,appearance,data.rims);
       await scene.ready;
       if (contextLost || !scene) throw Error('Contexte WebGL interrompu');
       loadedCourse = course;
     }
-    const data = save.data;
     const {settings} = data;
     const tier = settings.difficulty === 'progressive' ? data.tier : Number(settings.difficulty);
+    category = timeCategory(index,variant,settings,tier);
+    previousBest = data.times[category];
+    initialMastery = data.mastery;
     race = createChampionshipRace(track,settings,tier);
     race.posterSeen = posterSaved = data.posters[index];
     initialVariants = variants[index].filter(v => variantOpen(index,v.id,data)).map(v => v.id);
@@ -151,7 +156,6 @@ async function startRace() {
     return;
   } finally {
     loading = false;
-    ui.menu.removeAttribute('aria-busy');
     ui.loadStatus.textContent = '';
     if (ui.error.hidden) startLabel.nodeValue = startText === 'Réessayer ' ? 'Prendre le départ ' : startText;
     ui.start.disabled = contextLost;
@@ -181,13 +185,13 @@ function tick(timestamp) {
     save.discover(index);
     posterSaved = true;
   }
-  if (race.result && !completed) completed = save.complete(index,race.result,race.settings.difficulty,variant);
+  if (race.result && !completed) completed = save.complete(index,race.result,race.settings.difficulty,variant,category);
   if (race.state === 'RESULTS') {
     finish();
     return;
   }
   const renderElapsed = lastRender === null ? 0 : timestamp-lastRender;
-  if (lastRender === null || race.state !== prior || race.settings.fps !== 30 || renderElapsed >= 32) {
+  if (lastRender === null || race.state !== prior || liveControls.fps !== 30 || renderElapsed >= 32) {
     scene.draw(race,Math.min(.22,renderElapsed/1000));
     lastRender = timestamp;
   }
@@ -208,7 +212,7 @@ function finish() {
   audioUpdate();
   setTimeout(() => { if (race?.state === 'RESULTS') audio.suspend(); },950);
   input.clear();
-  paintResults(ui,race,index,completed,variant,initialVariants);
+  paintResults(ui,race,index,completed,variant,initialVariants,initialMastery,previousBest);
   ui.results.focus({preventScroll:true});
 }
 
@@ -258,10 +262,15 @@ ui.next.onclick = () => {
 ui.leave.onclick = ui.back.onclick = () => showMenu();
 ui.pause.onclick = ui.resume.onclick = togglePause;
 ui.sound.onclick = async () => {
-  const enabled = await audio.toggle();
-  if (race?.state === 'PAUSE' || race?.state === 'RESULTS') audio.suspend();
-  aria(ui.sound,'aria-pressed',enabled);
-  ui.sound.textContent = enabled ? 'SON ON' : 'SON OFF';
+  ui.sound.disabled = true;
+  try {
+    const enabled = await audio.toggle();
+    if (document.hidden || race?.state === 'PAUSE' || race?.state === 'RESULTS') audio.suspend();
+    aria(ui.sound,'aria-pressed',enabled);
+    ui.sound.textContent = enabled ? 'SON ON' : 'SON OFF';
+  } finally {
+    ui.sound.disabled = false;
+  }
 };
 ui.settings.onclick = () => {
   if (race && race.state !== 'PAUSE') togglePause();
@@ -290,9 +299,14 @@ for (const [id, key, read] of [
     paintSettings(ui,save.data,scene?.stats);
   };
 }
+function suspendForBackground() {
+  if (race && ['COUNTDOWN','RACE','ARRIVAL'].includes(race.state)) togglePause();
+  else audio.suspend();
+}
 document.addEventListener('visibilitychange',() => {
-  if (document.hidden && race && ['COUNTDOWN','RACE','ARRIVAL'].includes(race.state)) togglePause();
+  if (document.hidden) suspendForBackground();
 });
+window.addEventListener('pagehide',suspendForBackground);
 window.addEventListener('storage',event => {
   if (event.key !== SAVE_KEY) return;
   save.refresh();

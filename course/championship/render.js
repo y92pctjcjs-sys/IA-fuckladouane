@@ -3,12 +3,13 @@ import {createDesignedVehicle} from '../vehicle-designs.js?v=fld-route-003';
 import {setVehicleDetail} from '../vehicle-detail.js?v=fld-route-003';
 import {patrolSkin, skinsFor} from '../vehicle-skins.js?v=fld-route-003';
 import {environmentTexture, softTexture} from '../materials.js?v=fld-route-003';
+import {setMasteryRims} from '../mastery-rims.js?v=motor-club-3';
 import {createQuality} from '../quality.js?v=fld-route-003';
 import {cityLandmark} from './architecture.js';
 import {buildScenery} from './scenery.js';
 import {clamp, separation} from './track.js';
 
-export function createScene(canvas, track, appearance) {
+export function createScene(canvas, track, appearance, rims = false) {
   const renderer = new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
   // The canvas keeps its WebGL context when moving from one circuit to another.
   renderer.resetState();
@@ -102,6 +103,7 @@ export function createScene(canvas, track, appearance) {
     const liveries = skinsFor('fld');
     const chosen = i === 6 ? appearance.fld : liveries[i%liveries.length].id;
     const car = createDesignedVehicle('fld',0,chosen);
+    if (i === 6 && rims) setMasteryRims(car,true);
     car.visible = false;
     scene.add(car);
     return car;
