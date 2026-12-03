@@ -44,6 +44,28 @@ export function raceAsphalt(own,wet) {
     metalness:wet ? .21 : .06, envMapIntensity:wet ? .40 : .25, side:T.DoubleSide}));
 }
 
+export function wetReflection(own) {
+  const width = 32, height = 128, colors = new Uint8Array(width*height*4);
+  for (let y=0;y<height;y++) {
+    const along = y/(height-1);
+    const streak = Math.sin(Math.PI*along)**1.9;
+    const bands = .52 + .48*sampleNoise(7,y);
+    for (let x=0;x<width;x++) {
+      const cross = 2*x/(width-1)-1;
+      const spread = .23 + .60*Math.sin(Math.PI*along);
+      const edge = Math.max(0,1-Math.abs(cross)/spread);
+      const alpha = streak * bands * edge**1.4 * (.70+.30*sampleNoise(x,y));
+      colors.set([255,255,255,221*alpha],(y*width+x)*4);
+    }
+  }
+  const texture = own(new T.DataTexture(colors,width,height));
+  texture.magFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function pineGeometry(own) {
   const vertices = [], colors = [], indices = [];
   const rings = 8;

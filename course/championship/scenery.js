@@ -1,8 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
 import {facadeMaterial, industrialMaterial, softTexture} from '../materials.js?v=fld-route-003';
 import {clamp, separation} from './track.js';
-import {pineGeometry, raceAsphalt, rockGeometry, sampleNoise} from './art-materials.js';
-import {cliff, customsIslands, floodlight, pitLane, tunnelRing} from './architecture.js';
+import {pineGeometry, raceAsphalt, rockGeometry, sampleNoise, wetReflection} from './art-materials.js';
+import {cityLandmark, cliff, customsIslands, floodlight, pitLane, tunnelRing} from './architecture.js';
 
 const palette = {
   ground:'#202436', concrete:'#353847', navy:'#232941', rail:'#5c6280', shoulder:'#222739',
@@ -37,6 +37,10 @@ export function buildScenery(scene, track, own) {
   const plane = own(new T.PlaneGeometry(1,1));
   const glow = own(new T.MeshBasicMaterial({map:softTexture('glow'),color:track.accent,transparent:true,
     opacity:wet ? .29 : blackout ? .13 : .26,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
+  const reflectionMap = wet ? wetReflection(own) : null;
+  const reflections = new Map(wet ? [['cyan','#a5d7fb',.64],['amber','#ffe0a3',.64],['red','#ff3854',.89]]
+    .map(([name,color,opacity]) => [name,own(new T.MeshBasicMaterial({map:reflectionMap,color,opacity,
+      transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))]) : []);
   const lampHalo = own(new T.MeshBasicMaterial({map:softTexture('glow'),color:wet ? '#bce6ff' : '#ffe4ba',
     transparent:true,opacity:.61,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
   const roofMaterial = concrete.clone();
@@ -45,17 +49,18 @@ export function buildScenery(scene, track, own) {
 
   function batch(group) {
     const byMaterial = new Map();
-    function add(geometry, material, s, lateral, y, w, h, d, rotate = 0, flat = false, roll = 0) {
+    function add(geometry, material, s, lateral, y, w, h, d, rotate = 0, flat = false, roll = 0, upright = false) {
       const key = geometry.id + '/' + material.id;
       if (!byMaterial.has(key)) byMaterial.set(key,{geometry,material,transforms:[]});
       const p = track.sample(s,lateral);
       position.set(p.x,p.y+y,p.z);
       scale.set(w,h,d);
-      q.setFromEuler(euler.set(flat ? -Math.PI / 2 - p.pitch : -p.pitch, p.angle + rotate, roll));
+      q.setFromEuler(euler.set(upright ? 0 : (flat ? -Math.PI / 2 : 0)-p.pitch, p.angle + rotate, roll));
       byMaterial.get(key).transforms.push(matrix.compose(position,q,scale).clone());
     }
     return {
       block:(color,...args) => add(box,paint.get(color) ?? color,...args),
+      building:(material,s,x,y,w,h,d,yaw) => add(box,paint.get(material) ?? material,s,x,y,w,h,d,yaw,false,0,true),
       tree:(...args) => add(pine,branches,...args),
       rock:(...args) => add(rock,paint.get('stone'),...args),
       halo:(s,x,y,diameter) => add(plane,lampHalo,s,x,y,diameter,diameter,1,Math.PI),
@@ -64,6 +69,7 @@ export function buildScenery(scene, track, own) {
         add(box,paint.get(color) ?? color,s,(x1+x2)/2,(y1+y2)/2,thickness,height,depth,0,false,Math.atan2(x2-x1,y2-y1));
       },
       pool:(s, x, w, length) => add(plane,glow,s,x,.047,w,length,1,0,true),
+      reflection:(hue,s,x,w,length) => add(plane,reflections.get(hue),s,x,.048,w,length,1,0,true),
       mount() {
         for (const {geometry, material, transforms} of byMaterial.values()) {
           const meshes = own(new T.InstancedMesh(geometry,material,transforms.length));
@@ -165,6 +171,12 @@ export function buildScenery(scene, track, own) {
     const props = batch(group), detail = batch(smaller);
     ribbon(group,from,to,-width-2.7,width+2.7,-.045,-.045,paint.get('shoulder'));
     ribbon(group,from,to,-width,width,0,0,asphalt);
+    if (kind === 'circuit' && from < 148) {
+      ribbon(group,from,Math.min(to,148),-width-3.1,-width-2.7,-.035,-.035,paint.get('concrete'));
+      for (let s=13+Math.max(0,Math.ceil((from-13)/10))*10;s<Math.min(to,146);s+=10) {
+        pitLane(props,detail,s,width,concrete,steel,lamps);
+      }
+    }
     for (const side of [-1,1]) {
       ribbon(group,from,to,side*(width-.32),side*(width-.19),.022,.022,paint.get('white'));
       ribbon(group,from,to,side*(width+1.24),side*(width+1.18),.64,.94,paint.get('rail'));
@@ -204,7 +216,7 @@ export function buildScenery(scene, track, own) {
       for (let s=from+5;s<to;s+=10) {
         if (!track.inside(s)) continue;
         tunnelRing(props,detail,s,width,weather,steel);
-        if (Math.floor(s/10)%3 === 0) props.pool(s,0,width*1.7,blackout ? 8 : 13);
+        if (Math.floor(s/10)%3 === 0 && !blackout) props.pool(s,0,width*1.58,13);
       }
     }
     for (let s=from+13;s<to;s+=26) {
@@ -216,7 +228,8 @@ export function buildScenery(scene, track, own) {
         props.block('rail',s,x-side*.87,5.96,1.9,.13,.23);
         props.block(lamps,s,x-side*1.72,5.88,1,.10,.36);
         detail.halo(s-.24,x-side*1.72,5.85,2.1);
-        props.pool(s,side*(width-1.6),7.4,wet ? 16 : 12);
+        if (wet) props.reflection(lamps,s-4,side*(width-1.25),2.25,14);
+        else props.pool(s,side*(width-1.6),7.4,12);
       }
       const pit = kind === 'circuit' && (s < 155 || s > track.length-80);
       if (kind !== 'rain' && !pit) {
@@ -224,9 +237,15 @@ export function buildScenery(scene, track, own) {
           const side = i%2 ? -1 : 1, height = 4+sampleNoise(seed,i)*10;
           const x = side*(width+5+sampleNoise(seed,i+41)*26);
           const bank = kind === 'city' || kind === 'tunnel' ? 5.85*clamp((Math.abs(x)-width-2.7)/27.3,0,1.09) : 0;
-          props.tree(s+i*3-5,x,-.3-bank,height*(.61+sampleNoise(seed,i+18)*.28),height,height*.69,i*1.35);
+          const foreground = kind === 'city' && Math.abs(separation(s,0,track.length)) < 185;
+          if (!foreground || i < 2) {
+            const size = foreground ? height*.64 : height;
+            props.tree(s+i*3-5,x,-.3-bank,size*(.61+sampleNoise(seed,i+18)*.28),size,size*.69,i*1.35);
+          }
         }
-        if (kind === 'city' || kind === 'tunnel') cliff(props,detail,s,width,track.reverse ? 1 : -1,seed);
+        if (kind === 'tunnel' || (kind === 'city' && Math.abs(separation(s,0,track.length)) > 185)) {
+          cliff(props,detail,s,width,track.reverse ? 1 : -1,seed);
+        }
       } else if (kind === 'rain') {
         const x = (rng(seed)>.5 ? 1 : -1)*(width+8);
         props.block(concrete,s,x,1.15,7,2.3,15);
@@ -251,10 +270,24 @@ export function buildScenery(scene, track, own) {
     textPlate(world,label,s-1.49,0,7.3,Math.min(11,width*1.65),1.85,'gantry');
     for (let i=-2; i<=2; i++) props.block(i % 2 ? 'red' : light,s-1.46,i*width*.305,5.79,.23,.22,.11);
   }
+  const customs = [];
   for (const [node,label,light] of track.structures) {
     const s = track.nodes[node];
     gantry(s,label,light);
-    if (kind === 'rain') customsIslands(props,s,width,concrete,glass,lamps);
+    if (kind === 'rain') {
+      const island = new T.Group(), islandDetail = new T.Group();
+      world.add(island);
+      island.add(islandDetail);
+      const structure = batch(island), detail = batch(islandDetail);
+      customsIslands(structure,detail,s,width,concrete,glass,lamps);
+      for (const side of [-1,1]) {
+        structure.reflection('red',s-1.6,side*(width-.67),1.85,23);
+        structure.reflection(lamps,s+3.1,side*(width-1.64),2.7,17.4);
+      }
+      structure.mount();
+      detail.mount();
+      customs.push({s,islandDetail});
+    }
   }
   for (const bend of track.bends) {
     for (const [digits, s] of [['100',bend.brake100],['50',bend.brake50]]) {
@@ -280,10 +313,10 @@ export function buildScenery(scene, track, own) {
   }
 
   if (kind === 'circuit') {
-    for (let s=13;s<146;s+=10) pitLane(props,s,width,concrete,steel,lamps);
-    for (const s of [20,85,156,track.bends[0].entry-44,track.bends[1].entry-42]) {
-      floodlight(props,s,width+6,'cream');
-      props.pool(s,.8,width*2.15,26);
+    for (const s of [20,85,156,...track.bends.map(bend => bend.brake100+34)]) {
+      floodlight(props,s,width+6,wet ? lamps : 'cream');
+      if (wet) props.reflection(lamps,s-4,width-2.3,4.2,29);
+      else props.pool(s,1.9,width*1.55,28);
     }
     const x = width+5.25;
     props.block(concrete,18,x,3.45,7.6,6.2,1.65);
@@ -305,28 +338,48 @@ export function buildScenery(scene, track, own) {
     emblem(world,'fld-seal.webp',s-.86,x,2.8,4.07,4.07,{round:true});
   }
   if (kind === 'city') {
-    const side = track.reverse ? -1 : 1;
-    for (let i=0;i<34;i++) {
-      const s = -257 + i*19, x = side*(width+28+rng(i)*65);
-      const height = 10+rng(i+30)*57, w = 6+rng(i+11)*12, depth = 9+rng(i+55)*14;
-      const facade = facadeMaterial(i%3);
-      props.block(facade,s,x,height/2-2,w,height,depth);
-      props.block('base',s,x,height-1.55,w+1.5,.9,depth+1);
-      props.block(i%3 ? 'pink' : 'cyan',s,x,height-1.1,w+.8,.14,depth+.6);
-      if (i%4 === 0) {
-        props.block(facade,s,x,height+1.6,w*.6,5.9,depth*.62);
-        props.block('amber',s,x,height+5,.18,2.9,.18);
+    const direction = track.reverse ? -1 : 1;
+    const yaw = track.reverse ? Math.PI : 0;
+    const districts = [
+      {from:-82,to:330,x:49,ground:-11,scale:1},
+      {from:5,to:309,x:140,ground:-22,scale:1.55},
+      {from:28,to:384,x:-43,ground:-12,scale:.98},
+      {from:418,to:815,x:-48,ground:-20,scale:.94},
+      {from:510,to:850,x:56,ground:-22,scale:1.05}
+    ];
+    for (const [row,{from,to,x,ground,scale}] of districts.entries()) {
+      const district = new T.Group();
+      world.add(district);
+      const buildings = batch(district);
+      for (let s=from,i=0;s<to;s+=17+Math.floor(rng(i+row*36)*12),i++) {
+        const seed = i+row*79;
+        const offset = x+Math.sign(x)*rng(seed+16)*30;
+        const height = (12+rng(seed+30)*31)*scale, w = 6+rng(seed+11)*12, depth = 9+rng(seed+55)*14;
+        const facade = facadeMaterial(seed%3);
+        const ds = s*direction, dx = offset*direction;
+        buildings.building(facade,ds,dx,ground+height/2,w,height,depth,yaw);
+        buildings.building('base',ds,dx,ground+height,w+1,.75,depth+.6,yaw);
+        if (i%4 === 0) {
+          buildings.building(facade,ds,dx,ground+height+1.5,w*.55,3.8,depth*.56,yaw);
+          buildings.building('base',ds,dx,ground+height+4.05,.23,1.4,.23,yaw);
+          buildings.building('amber',ds,dx,ground+height+4.8,.26,.18,.26,yaw);
+        }
       }
+      buildings.mount();
     }
-    const s = 101, x = side*(width+69);
-    props.block(facadeMaterial(2),s,x,21,24,46,16);
-    for (const dx of [-5,5]) {
-      props.block(facadeMaterial(1),s,x+dx,58,7.7,31,9);
-      props.block('pink',s-4.57,x+dx,58,.32,30.5,.07);
-      props.block('cream',s,x+dx,76.4,.27,5.9,.26);
+    const s = direction*cityLandmark.s, x = direction*cityLandmark.x;
+    props.building(facadeMaterial(2),s,x,10,23,54,33,yaw);
+    props.building('base',s,x,37,24.5,2,34.5,yaw);
+    for (const offset of [-10,10]) {
+      const z = s+offset*direction, height = offset < 0 ? 48 : 52;
+      props.building(facadeMaterial(1),z,x,height,10.6,(height-36)*2,12.4,yaw);
+      props.building('base',z,x,2*height-36,10.1,1.9,11.8,yaw);
+      props.building('rib',z,x,2*height-32.5,.45,6.6,.45,yaw);
+      props.building('cream',z,x,2*height-29,.54,.5,.54,yaw);
+      props.building('pink',z,x-direction*5.34,height,.07,13,.16,yaw);
     }
-    props.block('base',s,x,52,22,1.9,11.3);
-    props.block('cream',s-5.69,x,52,21.92,.17,.08);
+    props.building('metal',s,x,45,5.8,2.5,14,yaw);
+    props.building('cream',s,x-direction*2.9,45.4,.12,.16,8.5,yaw);
   }
   let posterGroup;
   if (poster) {
@@ -362,6 +415,9 @@ export function buildScenery(scene, track, own) {
   return {ready:Promise.all(assets), update(s, pixels) {
     const view = weather.view ?? (pixels ? 360 : 460);
     if (posterGroup) posterGroup.visible = Math.abs(separation(poster.s,s,track.length)) < 115;
+    for (const {s:at,islandDetail} of customs) {
+      islandDetail.visible = Math.abs(separation(at,s,track.length)) < (pixels ? 108 : 195);
+    }
     for (const item of chunks) {
       const distance = Math.abs(separation(item.center,s,track.length));
       item.group.visible = distance < view;

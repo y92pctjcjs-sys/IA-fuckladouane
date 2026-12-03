@@ -4,17 +4,21 @@ import {setVehicleDetail} from '../vehicle-detail.js?v=fld-route-003';
 import {patrolSkin, skinsFor} from '../vehicle-skins.js?v=fld-route-003';
 import {environmentTexture, softTexture} from '../materials.js?v=fld-route-003';
 import {createQuality} from '../quality.js?v=fld-route-003';
+import {cityLandmark} from './architecture.js';
 import {buildScenery} from './scenery.js';
 import {clamp, separation} from './track.js';
 
 export function createScene(canvas, track, appearance) {
   const renderer = new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+  // The canvas keeps its WebGL context when moving from one circuit to another.
+  renderer.resetState();
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const {weather} = track;
   renderer.toneMappingExposure = weather.blackout ? .87 : 1.17;
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2(track.fog,weather.fogDensity ?? (weather.wet ? .0077 : .0047));
+  const fogDensity = weather.fogDensity ?? (weather.wet ? .0077 : .0047);
+  scene.fog = new T.FogExp2(track.fog,fogDensity);
   scene.environment = environmentTexture();
   const camera = new T.PerspectiveCamera(56,1,.28,680);
   const resources = new Set();
@@ -168,21 +172,28 @@ export function createScene(canvas, track, appearance) {
     rain = {drops,positions,streaks};
   }
 
-  let fireworks;
+  let fireworks, cityShot;
   if (track.kind === 'city') {
+    const direction = track.reverse ? -1 : 1;
+    const overlook = track.sample(66*direction,-14*direction);
+    const tower = track.sample(cityLandmark.s*direction,cityLandmark.x*direction);
+    cityShot = {
+      eye:new T.Vector3(overlook.x,overlook.y+11.3,overlook.z),
+      focus:new T.Vector3(tower.x,tower.y+cityLandmark.focusHeight,tower.z)
+    };
     const n = 220, position = new Float32Array(n*3), color = new Float32Array(n*3);
-    const bursts = [[105,19,31,'#ffb56e'],[143,32,49,'#ff72c8'],[177,12,40,'#8bd9ff'],[217,-7,51,'#f9d99d']];
+    const bursts = [[98,92,55,'#ffb56e'],[143,114,64,'#ff72c8'],[158,137,53,'#8bd9ff'],[105,111,65,'#f9d99d']];
     const sparks = Array.from({length:n},(_,i) => {
       const batch = i%bursts.length, [s,x,y,hex] = bursts[batch];
       new T.Color(hex).toArray(color,i*3);
-      return {p:track.sample(s,x),y,delay:batch*.63,speed:9 + i%13 * 1.2,
+      return {p:track.sample(s*direction,x*direction),y,delay:.9+batch*.59,speed:9 + i%13 * 1.2,
         a:i*2.39996,vertical:(i%37)/18-1};
     });
     const geometry = own(new T.BufferGeometry());
     geometry.setAttribute('position',new T.BufferAttribute(position,3));
     geometry.setAttribute('color',new T.BufferAttribute(color,3));
     const particles = new T.Points(geometry,own(new T.PointsMaterial({vertexColors:true,
-      map:softTexture('glow'),size:2.1,opacity:.95,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false})));
+      map:softTexture('glow'),size:3.1,opacity:.95,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false})));
     particles.frustumCulled = false;
     particles.visible = false;
     scene.add(particles);
@@ -210,31 +221,36 @@ export function createScene(canvas, track, appearance) {
   const gantries = track.structures.map(([node]) => track.nodes[node]);
   function draw(race, dt) {
     resize(quality.update(dt,race.state === 'RACE'));
-    const p = race.player, finish = race.state === 'ARRIVAL';
-    const fov = (portrait ? 65 : 56) + clamp((p.speed-32)/7,0,6);
-    if (Math.abs(camera.fov-fov) > .3) {
+    const p = race.player, finish = cityShot && (race.state === 'ARRIVAL' || race.cinematic > 0);
+    const reveal = finish ? T.MathUtils.smoothstep(race.cinematic,.50,2.38) : 0;
+    const chaseFov = (portrait ? 65 : 56) + clamp((p.speed-32)/7,0,6);
+    const fov = T.MathUtils.lerp(chaseFov,portrait ? 55 : 48,reveal);
+    if (Math.abs(camera.fov-fov) > .3 || reveal === 1) {
       camera.fov += (fov-camera.fov)*Math.min(1,.22+dt);
       camera.updateProjectionMatrix();
     }
-    const cameraSide = finish ? Math.min(race.cinematic * 2.5,8) : p.x * .50;
-    const back = (portrait ? 13.7 : 12.7) + p.speed * .064 + (finish ? race.cinematic*1.6 : 0);
+    const cameraSide = p.x * .50;
+    const back = (portrait ? 13.7 : 12.7) + p.speed * .064;
     const cameraS = p.s-back;
     const rear = track.sample(cameraS,cameraSide);
     const ahead = track.sample(p.s+(portrait ? 43 : 48),p.x*.5);
     const inside = track.inside(cameraS+31) || track.inside(cameraS-12);
     const gateDistance = Math.min(...gantries.map(s => Math.abs(separation(s,cameraS,track.length))));
     const clearance = inside ? 0 : T.MathUtils.smoothstep(gateDistance,12,52);
-    const raised = (portrait ? 7.4 : 6.2)+(finish ? race.cinematic*.52 : 0);
+    const raised = portrait ? 7.4 : 6.2;
     const height = T.MathUtils.lerp(4.65,raised,clearance);
     target.set(rear.x,rear.y+height,rear.z);
+    if (finish) target.lerp(cityShot.eye,reveal);
     const alpha = centered ? 1 - Math.exp(-Math.max(.011,dt)*12) : 1;
     camera.position.lerp(target,alpha);
     target.set(ahead.x,ahead.y+1.12,ahead.z);
+    if (finish) target.lerp(cityShot.focus,reveal);
     look.lerp(target,alpha);
     camera.lookAt(look);
     centered = true;
     sky.position.copy(camera.position);
-    course.update(p.s,mode === 'pixel');
+    scene.fog.density = T.MathUtils.lerp(fogDensity,Math.min(fogDensity,.0053),reveal);
+    course.update(reveal > .5 ? 0 : p.s,mode === 'pixel');
 
     for (const car of race.pack) {
       const gap = separation(car.s,p.s,track.length);
