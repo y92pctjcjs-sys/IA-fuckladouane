@@ -16,14 +16,14 @@ test('original arcade modules, stylesheet, tests and domain remain byte-identica
  'tests/drop.test.js':'5873393b3ca52f74131408eb542bd58dd8a82abc'};
  for(const [p,sha] of Object.entries(originals)) assert.equal(blobHash(read(p)),sha,p);
 });
-test('Bureau shows both courses above the scan without loading the engine',()=>{
+test('Bureau offers Duel 89 and Fuite Douanière above the scan without loading the engine',()=>{
  let html=read('index.html').toString();
  const entry=html.match(/  <nav class="fld-course-entry"[\s\S]+?<\/nav>\n\n/)[0];
  assert.ok(html.indexOf(entry)<html.indexOf('id="main"'));
- assert.match(entry,/href="\.\/championnat\.html"/);
+ assert.match(entry,/href="\.\/championnat\.html\?mode=duel"/);
  assert.match(entry,/href="\.\/course\.html"/);
  assert.match(entry,/Route 89 · 13 km/);
- html=html.replace('  <link rel="stylesheet" href="./course-entry.css?v=motor-club-1">\n','').replace(entry,'').replace('./app.js?v=motor-club-1','./app.js?v=5');
+ html=html.replace('  <link rel="stylesheet" href="./course-entry.css?v=duel-89-1">\n','').replace(entry,'').replace('./app.js?v=motor-club-1','./app.js?v=5');
  assert.equal(blobHash(Buffer.from(html)),'0fa94b82587811392bd9eb37b008b0a9f987f0cc');
  const references=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1]);assert.equal(references.some(p=>p.startsWith('./course/')),false);
 });

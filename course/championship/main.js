@@ -1,18 +1,36 @@
-import {createInput} from '../input.js?v=fld-route-003';
+import {createInput} from '../input.js?v=duel-89-1';
 import {createAudio} from '../audio.js?v=motor-club-2';
 import {createAppearance} from '../vehicle-skins.js?v=fld-route-003';
 import {stages} from './catalog.js';
 import {configureVariant, variantOpen, variants} from './variants.js';
 import {buildTrack, separation, wrap} from './track.js';
-import {createChampionshipRace, livePlace, stepChampionship, STEP} from './race.js';
+import {createChampionshipRace, livePlace, stepChampionship, STEP} from './race.js?v=duel-89-1';
 import {createChampionshipSave, SAVE_KEY, timeCategory} from './save.js';
-import {mountUI, paintMenu, paintRace, paintResults, paintSettings} from './ui.js';
+import {mountUI, paintMenu, paintRace, paintResults, paintSettings} from './ui.js?v=duel-89-1';
 
+import {DUEL_LAPS,DUEL_RULESET,DUEL_SAVE_KEY,createDuelSave,duelTrack} from './duel.js';
+
+const duel = new URLSearchParams(location.search).get('mode') === 'duel';
+if (duel) {
+  document.body.classList.add('duel');
+  document.title = 'Duel 89 · FLD®';
+}
+const preview = document.querySelector('#grid-preview');
+const assetRoot = './course/championship/assets/';
+if (duel) {
+  const portrait = matchMedia('(orientation: portrait)');
+  const showPreview = () => {
+    preview.src = assetRoot + (portrait.matches ? 'duel-89-portrait.webp' : 'duel-89.webp');
+  };
+  portrait.addEventListener('change',showPreview);
+  showPreview();
+} else preview.src = assetRoot + 'circuit-89-grid.webp';
 let storage;
 try { storage = window.localStorage; } catch { /* Continue without storage in private views. */ }
 const save = createChampionshipSave(storage);
+const duelSave = duel ? createDuelSave(storage) : null;
 const canvas = document.querySelector('#world');
-const ui = mountUI(document.querySelector('#app'));
+const ui = mountUI(document.querySelector('#app'),duel);
 const audio = createAudio(togglePauseOnInterruption);
 let liveControls = save.data.settings;
 const input = createInput(ui.controls,togglePause,() => liveControls);
@@ -20,7 +38,7 @@ let index = 0, variant = '', loadedCourse = '', scene, track, race, previousStat
 let contextLost = false, loading = false, startedAt = 0, lastRender = null, debt = 0, lastHUD = -1;
 let completed, posterSaved, initialVariants, lastCue, initialMastery, category, previousBest;
 const aria = (el,key,value) => el.setAttribute(key,String(value));
-const rendererModule = () => import('./render.js');
+const rendererModule = () => import('./render.js?v=duel-89-1');
 const prepared = new Map();
 
 function prepareCourse(i) {
@@ -36,7 +54,7 @@ function select(next, layout = '') {
   if (loading || !variantOpen(next,layout,save.data)) return;
   index = next;
   variant = layout;
-  paintMenu(ui,index,save.data,variant);
+  paintMenu(ui,index,save.data,variant,duel);
   void prepareCourse(index);
 }
 
@@ -49,13 +67,13 @@ function disposeScene() {
 
 function applySettings() {
   const {settings} = save.data;
-  liveControls = settings;
+  liveControls = {...settings,steering:duelSave?.steering ?? settings.steering};
   if (canvas.dataset.graphics !== settings.graphics && scene) {
     canvas.dataset.graphics = settings.graphics;
     scene.setMode(settings.graphics);
     if (race) scene.draw(race,0);
   }
-  ui.controls.dataset.mode = settings.steering;
+  ui.controls.dataset.mode = liveControls.steering;
   audio.configure({engineEnabled:settings.engine,master:settings.master,music:settings.music,effects:settings.effects});
 }
 
@@ -69,7 +87,7 @@ function showMenu(keepError = false) {
   ui.countdown.hidden = ui.arrival.hidden = canvas.hidden = true;
   if (!keepError) ui.error.hidden = true;
   document.body.classList.remove('racing');
-  paintMenu(ui,index,save.data,variant);
+  paintMenu(ui,index,save.data,variant,duel);
   ui.title.focus({preventScroll:true});
   window.scrollTo(0,0);
 }
@@ -90,7 +108,7 @@ function audioUpdate() {
     audioSector:Math.min(4,index+Number(wrap(p.s,track.length)>track.length*.63)),
     inTunnel:track.inside(p.s),playTaunts:false,cops:race.patrols,
     drifting:p.drift>.18,driftBlend:p.drift,boosting:p.boost,scraping:p.wall,
-    hitSerial:race.hitSerial,revealSerial:race.patrolCount,result:race.result ? {won:true} : null});
+    hitSerial:race.hitSerial,revealSerial:race.patrolCount,result:race.result ? {won:!duel || race.result.outcome==='win'} : null});
 }
 
 async function startRace() {
@@ -98,7 +116,7 @@ async function startRace() {
   loading = true;
   ui.error.hidden = true;
   ui.start.disabled = ui.replay.disabled = true;
-  ui.loadStatus.textContent = 'Chargement du circuit…';
+  ui.loadStatus.textContent = duel ? 'Ouverture de la route…' : 'Chargement du circuit…';
   const startLabel = ui.start.firstChild;
   const startText = startLabel.nodeValue;
   startLabel.nodeValue = 'Chargement ';
@@ -106,6 +124,7 @@ async function startRace() {
   input.clear();
   try {
     save.refresh();
+    duelSave?.refresh();
     const data = save.data;
     const appearance = createAppearance(storage ?? null).data;
     const course = [index,variant,appearance.fld,appearance.cop,data.rims].join('/');
@@ -113,19 +132,19 @@ async function startRace() {
       disposeScene();
       const [{default:config},{createScene}] = await prepareCourse(index);
       const layout = variants[index].find(v => v.id === variant);
-      track = buildTrack(configureVariant(config,layout));
+      track = buildTrack(duel ? duelTrack(config) : configureVariant(config,layout));
       scene = createScene(canvas,track,appearance,data.rims);
       await scene.ready;
       if (contextLost || !scene) throw Error('Contexte WebGL interrompu');
       loadedCourse = course;
     }
     const {settings} = data;
-    const tier = settings.difficulty === 'progressive' ? data.tier : Number(settings.difficulty);
-    category = timeCategory(index,variant,settings,tier);
-    previousBest = data.times[category];
+    const tier = settings.difficulty === 'progressive' ? (duel ? 1 : data.tier) : Number(settings.difficulty);
+    category = duel ? [DUEL_RULESET,DUEL_LAPS,tier,settings.aggression,Math.round(settings.wake*10)].join('/') : timeCategory(index,variant,settings,tier);
+    previousBest = duel ? duelSave.best(category) : data.times[category];
     initialMastery = data.mastery;
     race = createChampionshipRace(track,settings,tier);
-    race.posterSeen = posterSaved = data.posters[index];
+    race.posterSeen = posterSaved = duel || data.posters[index];
     initialVariants = variants[index].filter(v => variantOpen(index,v.id,data)).map(v => v.id);
     completed = lastCue = null;
     window.scrollTo(0,0);
@@ -157,7 +176,7 @@ async function startRace() {
   } finally {
     loading = false;
     ui.loadStatus.textContent = '';
-    if (ui.error.hidden) startLabel.nodeValue = startText === 'Réessayer ' ? 'Prendre le départ ' : startText;
+    if (ui.error.hidden) startLabel.nodeValue = startText === 'Réessayer ' ? (duel ? 'Partir en duel ' : 'Prendre le départ ') : startText;
     ui.start.disabled = contextLost;
     ui.replay.disabled = false;
   }
@@ -185,7 +204,12 @@ function tick(timestamp) {
     save.discover(index);
     posterSaved = true;
   }
-  if (race.result && !completed) completed = save.complete(index,race.result,race.settings.difficulty,variant,category);
+  if (race.result && !completed) {
+    if (duel) {
+      duelSave.complete(category,race.result);
+      completed = save.data;
+    } else completed = save.complete(index,race.result,race.settings.difficulty,variant,category);
+  }
   if (race.state === 'RESULTS') {
     finish();
     return;
@@ -274,7 +298,7 @@ ui.sound.onclick = async () => {
 };
 ui.settings.onclick = () => {
   if (race && race.state !== 'PAUSE') togglePause();
-  paintSettings(ui,save.data,scene?.stats);
+  paintSettings(ui,save.data,scene?.stats,duelSave);
   ui.preferences.showModal();
 };
 for (const [id, key, read] of [
@@ -293,10 +317,13 @@ for (const [id, key, read] of [
   ['sensitivity','sensitivity',el => Number(el.value)]
 ]) {
   ui[id].oninput = () => {
-    save.update({[key]:read(ui[id])});
+    if (duelSave && key==='steering') {
+      input.clear();
+      duelSave.setSteering(read(ui[id]));
+    } else save.update({[key]:read(ui[id])});
     applySettings();
-    paintMenu(ui,index,save.data,variant);
-    paintSettings(ui,save.data,scene?.stats);
+    paintMenu(ui,index,save.data,variant,duel);
+    paintSettings(ui,save.data,scene?.stats,duelSave);
   };
 }
 function suspendForBackground() {
@@ -308,10 +335,11 @@ document.addEventListener('visibilitychange',() => {
 });
 window.addEventListener('pagehide',suspendForBackground);
 window.addEventListener('storage',event => {
-  if (event.key !== SAVE_KEY) return;
+  if (event.key !== SAVE_KEY && !(duel && event.key===DUEL_SAVE_KEY)) return;
   save.refresh();
-  paintMenu(ui,index,save.data,variant);
-  if (ui.preferences.open) paintSettings(ui,save.data,scene?.stats);
+  duelSave?.refresh();
+  paintMenu(ui,index,save.data,variant,duel);
+  if (ui.preferences.open) paintSettings(ui,save.data,scene?.stats,duelSave);
   applySettings();
 });
 window.addEventListener('resize',() => {
@@ -332,5 +360,5 @@ canvas.addEventListener('webglcontextrestored',() => {
   ui.errorMessage.textContent = 'Le moteur 3D est disponible. Relancez la course.';
 });
 void prepareCourse(0);
-paintMenu(ui,index,save.data,variant);
+paintMenu(ui,index,save.data,variant,duel);
 applySettings();

@@ -214,3 +214,55 @@ test('Circuit 89 rewards a clean race with its poster and records times per rule
   assert.equal(reload.settings.graphics,'hd');
   assert.deepEqual(reload.times,{[three]:125,[two]:79,[rain]:132,[expert]:117});
 });
+
+test('Duel 89 races one rival with one continuous patrol and rewards driving over coasting', async () => {
+  const {duelTrack,DUEL_LAPS} = await import('../championship/duel.js');
+  const config = (await stages[0].load()).default;
+  const track = buildTrack(duelTrack(config));
+  for (const drive of [false,true]) {
+    const race = createChampionshipRace(track,defaults,1);
+    assert.equal(race.settings.laps,DUEL_LAPS);
+    assert.equal(race.pack.length,2);
+    assert.equal(race.opponents.length,1);
+    assert.equal(race.patrols.length,1);
+    const patrol = race.patrol;
+    assert.ok(patrol.active && patrol.s < race.player.s);
+    for (let i=0;i<120/STEP && !race.result;i++) {
+      const p = race.player, guide = track.guideAt(p.s+p.speed*.72);
+      const desired = -p.x*.60-p.vx*.12-guide.curve*p.speed*p.speed*.033;
+      const steer = drive && Math.abs(desired)>.30 ? Math.sign(desired) : 0;
+      stepChampionship(race,STEP,{steer,brake:false,drift:false,nitro:drive&&guide.passing&&p.nitro>18});
+      assert.ok(patrol.s < Math.min(p.s,race.opponents[0].s));
+    }
+    assert.equal(race.patrol,patrol);
+    assert.equal(race.patrolCount,1);
+    assert.equal(race.result?.outcome,drive ? 'win' : 'loss');
+    assert.equal(race.result.times.length,DUEL_LAPS);
+  }
+  for (const training of [false,true]) {
+    const race = createChampionshipRace(track,{...defaults,training},1);
+    for (let i=0;i<10/STEP && !race.result;i++) stepChampionship(race,STEP,{steer:0,brake:true,drift:false,nitro:false});
+    assert.equal(race.state,training ? 'RACE' : 'RESULTS');
+    assert.equal(race.result?.outcome,training ? undefined : 'caught');
+    assert.ok(race.capture >= 2.6);
+  }
+});
+
+test('duel times and default thumb controls have their own save', async () => {
+  const {DUEL_SAVE_KEY,createDuelSave} = await import('../championship/duel.js');
+  const storage = memory([[ 'fld.swagistan.championship.v1','original payload' ]]);
+  const save = createDuelSave(storage);
+  const category = 'duel-89-v1/2/1/30/10';
+  assert.equal(save.steering,'buttons');
+  save.setSteering('analog');
+  save.complete(category,{corrected:63,outcome:'win'});
+  save.complete(category,{corrected:61,outcome:'loss'});
+  save.complete(category,{corrected:59,outcome:'caught'});
+  save.complete(category,{corrected:48,outcome:'win',training:true});
+  assert.equal(save.best(category),61);
+  const next = createDuelSave(storage);
+  assert.equal(next.steering,'analog');
+  assert.equal(next.best(category),61);
+  assert.ok(storage.getItem(DUEL_SAVE_KEY));
+  assert.equal(storage.getItem('fld.swagistan.championship.v1'),'original payload');
+});

@@ -339,17 +339,28 @@ export function buildScenery(scene, track, own) {
       textPlate(world,digits,s-.105,x,1.70,1.5,1.19);
     }
   }
-  for (let lane=0; lane<16; lane++) {
-    for (let row=0; row<2; row++) {
-      if ((lane+row)%2) continue;
-      props.block('white',row*.38,-width+(lane+.5)*width/8,.031,width/8,.021,.38);
+  if (track.duel) {
+    for (const side of [-1,1]) {
+      const shoulder = side*(width+.48);
+      for (const s of [-12,0,9]) {
+        props.block('black',s,shoulder,.26,.42,.52,.52);
+        props.block('red',s,shoulder,.55,.31,.12,.32);
+      }
+      props.block('amber',0,side*(width-1.6),.036,2.4,.021,.12);
     }
-  }
-  for (let id=0; id<10; id++) {
-    const s = -11.2 - Math.floor(id/2)*8.5 - (id%2)*3.5;
-    const x = (id%2 ? 1 : -1) * Math.min(2.5,width*.4);
-    props.block('white',s,x,.031,2.23,.021,.10);
-    for (const side of [-1,1]) props.block('white',s+1.65,x+side*1.11,.031,.10,.022,3.4);
+  } else {
+    for (let lane=0; lane<16; lane++) {
+      for (let row=0; row<2; row++) {
+        if ((lane+row)%2) continue;
+        props.block('white',row*.38,-width+(lane+.5)*width/8,.031,width/8,.021,.38);
+      }
+    }
+    for (let id=0; id<10; id++) {
+      const s = -11.2 - Math.floor(id/2)*8.5 - (id%2)*3.5;
+      const x = (id%2 ? 1 : -1) * Math.min(2.5,width*.4);
+      props.block('white',s,x,.031,2.23,.021,.10);
+      for (const side of [-1,1]) props.block('white',s+1.65,x+side*1.11,.031,.10,.022,3.4);
+    }
   }
 
   let pitWindows;
@@ -490,7 +501,7 @@ export function buildScenery(scene, track, own) {
       if (pitWindows.visible) {
         for (let i=0;i<pitWindows.count;i++) {
           const passed = separation(s,13+i*10,track.length);
-          const glow = reduced || time === 0 ? (i%4 === 1 ? .75 : 0)
+          const glow = track.duel ? (i%5 === 1 ? .47 : 0) : reduced || time === 0 ? (i%4 === 1 ? .75 : 0)
             : T.MathUtils.smoothstep(passed,-13,4)*(1-T.MathUtils.smoothstep(passed,34,81));
           pitWindows.setColorAt(i,windowTint.copy(darkWindow).lerp(brightWindow,.07+.93*glow));
         }

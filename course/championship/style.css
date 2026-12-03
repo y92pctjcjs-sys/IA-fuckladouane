@@ -432,3 +432,58 @@ body:not(.racing) #app {
 #timeRecord { color: var(--gold); font-size: 13px; }
 
 .result-action { margin-bottom: 12px; }
+.pit-links { display: flex; flex-wrap: wrap; gap: 18px; }
+
+body.duel {
+  --gold: #ff9a79;
+  --line: #764e56;
+}
+.duel:not(.racing) #app {
+  background: linear-gradient(100deg,#140f1cf2 1%,#1c1122be 38%,#190e2157 65%,#140f1ca2);
+}
+.duel .pit {
+  min-height: calc(100svh - 76px);
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: max(42px,var(--safe-bottom));
+}
+.duel .pit-copy { max-width: 470px; }
+.duel .pit h1 { font-size: clamp(72px,13vw,160px); margin-bottom: 16px; }
+.duel .pit h1 em { color: #ff8266; }
+.duel .selection { margin-bottom: 17px; border-color: #d1665a; }
+.duel .selection p { font-size: clamp(14px,4vw,18px); color: #f0dfda; }
+.duel .pit #start { min-height: 60px; }
+.duel #setup { color: #e6b6aa; }
+.duel #rivalGap { background: #482944ed; border-color: #dd9ec9; }
+.duel #patrol.close { background: #771e32; border-color: #ff8e9b; }
+.duel #controls {
+  gap: 6px;
+  left: max(10px,env(safe-area-inset-left));
+  right: max(10px,env(safe-area-inset-right));
+  bottom: max(14px,calc(env(safe-area-inset-bottom) + 10px));
+}
+.duel #controls .arrows { gap: 4px; touch-action: none; }
+.duel #controls .arrows button {
+  min-width: clamp(52px,15vw,80px);
+  min-height: 87px;
+  font-size: 30px;
+}
+.duel #controls .pedals { display: grid; grid-template-columns: repeat(2,minmax(58px,1fr)); gap: 4px; }
+.duel #controls .pedals button { min-height: 51px; padding: 0 7px; font-size: 11px; }
+.duel #controls .pedals [data-control=brake] { grid-column: 1 / -1; min-height: 49px; }
+.duel #controls .arrows button.held,
+.duel #controls .pedals button.held { background: #7a3547; border-color: #ffb799; }
+.duel [data-steering-pad] { width: clamp(108px,33vw,164px); height: 85px; }
+.duel .result-title h2 { color: #ff987a; }
+.duel .countdown { top: 26%; }
+@media (max-width: 680px) {
+  .duel:not(.racing) #app { background: linear-gradient(180deg,#100d1990 5%,transparent 29%,#100c16db 62%,#100c16 94%); }
+  .duel #grid-preview { object-position: 54% 46%; }
+}
+@media (orientation: landscape) and (max-height: 475px) {
+  .duel .pit { min-height: calc(100svh - 68px); padding-bottom: var(--safe-bottom); }
+  .duel .pit h1 { font-size: clamp(55px,10vw,94px); }
+  .duel #controls .arrows button { min-height: 66px; }
+  .duel #controls .pedals { grid-template-columns: repeat(3,minmax(65px,1fr)); }
+  .duel #controls .pedals [data-control=brake] { grid-column: auto; }
+}

@@ -6,7 +6,8 @@ import {environmentTexture, softTexture} from '../materials.js?v=fld-route-003';
 import {setMasteryRims} from '../mastery-rims.js?v=motor-club-3';
 import {createQuality} from '../quality.js?v=fld-route-003';
 import {cityLandmark} from './architecture.js';
-import {buildScenery} from './scenery.js';
+import {buildScenery} from './scenery.js?v=duel-89-1';
+import {PLAYER_ID,RIVAL_ID} from './duel.js';
 import {clamp, separation} from './track.js';
 
 export function createScene(canvas, track, appearance, rims = false) {
@@ -15,10 +16,10 @@ export function createScene(canvas, track, appearance, rims = false) {
   renderer.resetState();
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  const {weather} = track;
+  const {weather,duel} = track;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const circuit = track.kind === 'circuit';
-  renderer.toneMappingExposure = weather.blackout ? .87 : 1.17;
+  renderer.toneMappingExposure = weather.blackout ? .87 : duel ? 1.03 : 1.17;
   const scene = new T.Scene();
   const fogDensity = weather.fogDensity ?? (weather.wet ? .0077 : .0047);
   scene.fog = new T.FogExp2(track.fog,fogDensity);
@@ -99,16 +100,19 @@ export function createScene(canvas, track, appearance, rims = false) {
   }).catch(() => { /* Keep the procedural sky available if the image cannot load. */ });
 
   const course = buildScenery(scene,track,own);
-  const detailed = Array.from({length:10},(_,i) => {
-    const liveries = skinsFor('fld');
-    const chosen = i === 6 ? appearance.fld : liveries[i%liveries.length].id;
+  const detailed = [];
+  const drivers = duel ? [PLAYER_ID,RIVAL_ID] : Array.from({length:10},(_,i) => i);
+  const liveries = skinsFor('fld');
+  for (const i of drivers) {
+    const rivalSkin = appearance.fld === 'cursed' ? 'seraph' : 'cursed';
+    const chosen = i === PLAYER_ID ? appearance.fld : duel ? rivalSkin : liveries[i%liveries.length].id;
     const car = createDesignedVehicle('fld',0,chosen);
-    if (i === 6 && rims) setMasteryRims(car,true);
+    if (i === PLAYER_ID && rims) setMasteryRims(car,true);
     car.visible = false;
     scene.add(car);
-    return car;
-  });
-  const marked = Array.from({length:2},(_,i) => {
+    detailed[i] = car;
+  }
+  const marked = Array.from({length:duel ? 1 : 2},(_,i) => {
     const patrol = createDesignedVehicle('cop',0,patrolSkin(appearance,i));
     patrol.visible = false;
     scene.add(patrol);
@@ -151,7 +155,7 @@ export function createScene(canvas, track, appearance, rims = false) {
     light.scale.set(4.9,28,1);
     return {side,light};
   });
-  const beacon = floorLight('#677fff',.46);
+  const beacon = floorLight(duel ? '#a069ff' : '#677fff',.46);
   beacon.scale.set(15,18,1);
   const tailGlows = weather.wet ? Array.from({length:10},() => {
     const glow = floorLight('#ff3e59',.43);
@@ -234,12 +238,12 @@ export function createScene(canvas, track, appearance, rims = false) {
       camera.fov += (fov-camera.fov)*Math.min(1,.22+dt);
       camera.updateProjectionMatrix();
     }
-    const cameraSide = p.x * .50;
-    const back = (circuit ? (portrait ? 10.8 : 9.5) : (portrait ? 13.7 : 12.7))
+    const cameraSide = p.x * (duel ? .28 : .50);
+    const back = (circuit ? (portrait ? (duel ? 13.2 : 10.8) : 9.5) : (portrait ? 13.7 : 12.7))
       + (reduced ? 1.8 : p.speed * .056);
     const cameraS = p.s-back;
     const rear = track.sample(cameraS,cameraSide);
-    const ahead = track.sample(p.s+(portrait ? 34 : 40),p.x*.5);
+    const ahead = track.sample(p.s+(portrait ? 34 : 40),cameraSide);
     const inside = track.inside(cameraS+31) || track.inside(cameraS-12);
     const gateDistance = Math.min(...gantries.map(s => Math.abs(separation(s,cameraS,track.length))));
     const clearance = inside ? 0 : T.MathUtils.smoothstep(gateDistance,12,52);
@@ -323,12 +327,13 @@ export function createScene(canvas, track, appearance, rims = false) {
       mesh.userData.blue.visible = reduced || Math.floor(race.time*9)%2 === 0;
       mesh.userData.red.visible = !mesh.userData.blue.visible;
     });
-    beacon.visible = !finish && race.pressure > 30;
+    const pressure = duel && race.state === 'COUNTDOWN' ? 65 : race.pressure;
+    beacon.visible = !finish && pressure > 30;
     if (beacon.visible) {
       const spill = track.sample(p.s-5,p.x*.50);
       beacon.position.set(spill.x,spill.y+.058,spill.z);
       beacon.rotation.y = spill.angle;
-      beacon.material.opacity = race.pressure/210*(.60+.40*Math.sin(race.time*23)**2);
+      beacon.material.opacity = pressure/210*(reduced ? .64 : .55+.34*Math.sin(race.time*17)**2);
     }
     if (rain) {
       const count = compact || reduced ? Math.min(Math.round(62*weather.rain),rain.drops.length) : rain.drops.length;

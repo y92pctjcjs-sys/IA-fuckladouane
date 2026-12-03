@@ -1,3 +1,4 @@
+import {DUEL_LAPS} from './duel.js';
 import {stages} from './catalog.js';
 import {variantHint, variantOpen, variants} from './variants.js';
 import {skillLevels} from './pilots.js';
@@ -11,7 +12,8 @@ export const clockText = seconds => {
 const decimal = number => number.toFixed(2).replace('.',',');
 const option = (id, label) => '<option value="' + id + '">' + label + '</option>';
 
-export function mountUI(root) {
+export function mountUI(root, duel = false) {
+  const garage = './course/garage.html?v=duel-89-1&retour=' + (duel ? 'duel' : 'championnat');
   root.innerHTML = `
     <header class="top">
       <a class="wordmark" href="./index.html" aria-label="Retour au Bureau FLD">fld<sup>®</sup></a>
@@ -24,15 +26,18 @@ export function mountUI(root) {
     <main>
       <section id="menu" class="pit" aria-labelledby="title">
         <div class="pit-copy">
-          <h1 id="title" tabindex="-1">Championnat<br><em>Swagistan</em></h1>
-          <div class="selection"><h2 id="trackTitle"></h2><p id="trackCue"></p></div>
-          <button class="primary" id="start" type="button">Prendre le départ <span aria-hidden="true">↗︎</span></button>
+          <h1 id="title" tabindex="-1">${duel ? 'DUEL <em>89</em>' : 'Championnat<br><em>Swagistan</em>'}</h1>
+          <div class="selection"><h2 id="trackTitle" ${duel ? 'hidden' : ''}></h2><p id="trackCue"></p></div>
+          <button class="primary" id="start" type="button">${duel ? 'Partir en duel ' : 'Prendre le départ <span aria-hidden="true">↗︎</span>'}</button>
           <p id="setup"></p>
-          <a class="pit-garage" href="./course/garage.html?v=motor-club-3&retour=championnat">Garage</a>
+          <nav class="pit-links" aria-label="Autres courses et garage">
+            <a class="pit-garage" href="${garage}">Garage</a>
+            <a class="pit-garage" href="${duel ? './championnat.html' : './championnat.html?mode=duel'}">${duel ? 'Championnat' : 'Duel 89'}</a>
+          </nav>
           <p id="loadStatus" role="status"></p>
           <div id="error" hidden><p id="errorMessage" role="status"></p><a href="./index.html?bureau=arcade#main">Ouvrir l’arcade 2D</a></div>
         </div>
-        <div class="pit-route">
+        <div class="pit-route" ${duel ? 'hidden' : ''}>
           <div class="stages" aria-label="Circuits">
             ${stages.map(({title},i) => `<button data-index="${i}" type="button"><span class="index">0${i+1}</span><b>${title}</b><small></small></button>`).join('')}
           </div>
@@ -51,7 +56,7 @@ export function mountUI(root) {
           <label for="health">ÉTAT</label><meter id="health" min="0" max="100" value="100"></meter>
         </div>
         <div class="chips">
-          <span id="wake" hidden>SILLAGE</span><span id="patrol" hidden></span><span id="penalty" hidden></span>
+          <span id="rivalGap" hidden></span><span id="wake" hidden>SILLAGE</span><span id="patrol" hidden></span><span id="penalty" hidden></span>
         </div>
         <p id="notice" role="status"></p><p id="coach"></p>
       </section>
@@ -60,7 +65,7 @@ export function mountUI(root) {
       <section id="paused" class="overlay-panel" tabindex="-1" hidden>
         <h2>En pause</h2>
         <button class="primary" id="resume" type="button">Reprendre <span aria-hidden="true">↗︎</span></button>
-        <button class="secondary" id="leave" type="button">Retour au championnat</button>
+        <button class="secondary" id="leave" type="button">${duel ? 'Quitter le duel' : 'Retour au championnat'}</button>
         <a class="secondary bureau-link" href="./index.html">Retour au Bureau</a>
       </section>
       <section id="results" class="overlay-panel results" tabindex="-1" aria-labelledby="finishTitle" hidden>
@@ -69,7 +74,7 @@ export function mountUI(root) {
           <button class="primary" id="replay" type="button">Rejouer</button>
           <button class="secondary" id="next" type="button" hidden>Prochain circuit <span aria-hidden="true">↗︎</span></button>
           <button class="secondary" id="tryVariant" type="button" hidden>Essayer la variante</button>
-          <button class="secondary" id="back" type="button">Championnat</button>
+          <button class="secondary" id="back" type="button">${duel ? 'Retour au duel' : 'Championnat'}</button>
           <a class="secondary bureau-link" href="./index.html">Retour au Bureau</a>
         </div>
         <div class="stats" id="stats"></div>
@@ -77,22 +82,22 @@ export function mountUI(root) {
         <p id="variantReward" hidden></p>
         <a class="pit-garage" id="masteryReward" href="./course/garage.html?v=motor-club-3&retour=championnat" hidden>Jantes Circuit 89 débloquées · Voir au garage</a>
         <p id="timeRecord" hidden></p>
-        <details><summary>Repères de freinage et contacts</summary><div id="report"></div></details>
+        <details ${duel ? 'hidden' : ''}><summary>Repères de freinage et contacts</summary><div id="report"></div></details>
       </section>
     </main>
     <div id="controls" data-mode="analog" aria-label="Commandes tactiles" hidden>
       <div class="direction">
         <div data-steering-pad role="group" aria-label="Glissez à gauche ou à droite"><i></i><span>←&nbsp;&nbsp;→</span></div>
-        <div class="arrows"><button data-control="left" aria-label="Tourner à gauche">←</button><button data-control="right" aria-label="Tourner à droite">→</button></div>
+        <div class="arrows" ${duel ? 'data-steering-arrows' : ''}><button data-control="left" aria-label="Tourner à gauche">←</button><button data-control="right" aria-label="Tourner à droite">→</button></div>
       </div>
       <div class="pedals"><button data-control="brake">FREIN</button><button data-control="drift">DRIFT</button><button data-control="nitro">NITRO</button></div>
     </div>
     <dialog id="preferences" aria-labelledby="preferencesTitle">
       <form method="dialog">
         <header><h2 id="preferencesTitle">Réglages</h2><button class="secondary" aria-label="Fermer les réglages">Fermer</button></header>
-        <label>Tours <select id="laps">${[2,3,4].map(n => option(n,n)).join('')}</select></label>
-        <label>Pilotes <select id="difficulty">
-          ${option('progressive','Progressif')}${skillLevels.map(({name},i) => option(i,name)).join('')}
+        <label ${duel ? 'hidden' : ''}>Tours <select id="laps">${[2,3,4].map(n => option(n,n)).join('')}</select></label>
+        <label>${duel ? 'Rival' : 'Pilotes'} <select id="difficulty">
+          ${option('progressive',duel ? 'Standard' : 'Progressif')}${skillLevels.map(({name},i) => option(i,name)).join('')}
         </select></label>
         <p class="hint" id="progressHint"></p>
         <label>Agressivité <span><input id="aggression" type="range" min="0" max="100" step="1"><output id="aggressionValue"></output></span></label>
@@ -117,7 +122,12 @@ export function mountUI(root) {
   return refs;
 }
 
-export function paintMenu(ui, index, data, selected = '') {
+export function paintMenu(ui, index, data, selected = '', duel = false) {
+  if (duel) {
+    ui.trackCue.textContent = 'Deux pilotes. La douane derrière. Prenez la tête et gardez-la jusqu’à la sortie.';
+    ui.setup.textContent = DUEL_LAPS + ' tours · ' + (data.settings.training ? 'Entraînement' : 'Circuit 89');
+    return;
+  }
   const options = [{id:'',name:'Circuit de base',cue:stages[index].cue},...variants[index]];
   const layout = options.find(option => option.id === selected);
   ui.trackTitle.textContent = stages[index].title;
@@ -147,9 +157,11 @@ export function paintMenu(ui, index, data, selected = '') {
   }
 }
 
-export function paintSettings(ui, data, stats) {
+export function paintSettings(ui, data, stats, duelSave = null) {
   const prefs = data.settings;
   for (const key of ['laps','difficulty','aggression','graphics','fps','master','music','effects','steering','sensitivity']) ui[key].value = prefs[key];
+  if (duelSave) ui.steering.value = duelSave.steering;
+  ui.progressHint.hidden = Boolean(duelSave);
   ui.slipstream.value = prefs.wake;
   ui.training.checked = prefs.training;
   ui.engine.checked = prefs.engine;
@@ -165,7 +177,8 @@ export function paintSettings(ui, data, stats) {
 function drivingCue(race) {
   if (race.state !== 'RACE' || race.lap !== 1) return '';
   const {player, track} = race;
-  if (race.time < 5) return 'Accélération automatique · Direction à gauche · Frein à droite';
+  if (race.time < 5) return race.duel ? 'Direction à gauche · Frein et nitro à droite' :
+    'Accélération automatique · Direction à gauche · Frein à droite';
   const bend = track.bends.find(({entry,exit}) =>
     separation(entry,player.s,track.length) < 105 && separation(exit,player.s,track.length) > -50);
   if (!bend) return player.draft > .22 ? 'Sillage · Sortez avant la portière' : '';
@@ -182,7 +195,12 @@ function drivingCue(race) {
 }
 
 export function paintRace(ui, race, place) {
-  ui.place.textContent = 'P' + place + ' / 10';
+  ui.place.textContent = race.duel ? (place === 1 ? 'EN TÊTE' : 'POURSUITE') : 'P' + place + ' / ' + race.pack.length;
+  ui.rivalGap.hidden = !race.duel || race.state === 'COUNTDOWN';
+  if (!ui.rivalGap.hidden) {
+    const gap = Math.round(race.opponents[0].s-race.player.s);
+    ui.rivalGap.textContent = gap === 0 ? 'RIVAL · CÔTE À CÔTE' : 'RIVAL · ' + Math.abs(gap) + ' M ' + (gap > 0 ? 'DEVANT' : 'DERRIÈRE');
+  }
   ui.lap.textContent = 'TOUR ' + race.lap + ' / ' + race.settings.laps;
   ui.clock.textContent = clockText(race.time);
   ui.speed.textContent = Math.round(race.player.speed*3.6);
@@ -197,8 +215,10 @@ export function paintRace(ui, race, place) {
     const offset = race.patrol.x - race.player.x;
     const side = Math.abs(offset) < 1.5 ? 'DERRIÈRE' : offset < 0 ? 'GAUCHE' : 'DROITE';
     ui.patrol.textContent = 'DOUANE · ' + side + ' · ' + gap + ' M';
+    ui.patrol.classList.toggle('close',race.duel && gap < 18);
   }
-  const notice = race.time < race.noticeUntil ? race.notice : '';
+  const notice = race.duel && race.capture > .2 && !race.settings.training ? 'INTERCEPTION · DÉGAGEZ-VOUS' :
+    race.time < race.noticeUntil ? race.notice : '';
   if (ui.notice.textContent !== notice) ui.notice.textContent = notice;
   const cue = notice ? '' : drivingCue(race);
   if (ui.coach.textContent !== cue) ui.coach.textContent = cue;
@@ -211,6 +231,19 @@ export function paintRace(ui, race, place) {
 
 export function paintResults(ui, race, index, data, selected, initialVariants, initialMastery, previousBest) {
   const r = race.result;
+  if (race.duel) {
+    ui.finishPlace.hidden = true;
+    ui.finishTitle.textContent = r.caught ? 'INTERCEPTÉ' : r.outcome === 'win' ? 'DUEL GAGNÉ' : 'LE RIVAL A FILÉ';
+    ui.finishTown.textContent = 'Duel 89';
+    ui.tip.textContent = r.tip;
+    ui.timeRecord.hidden = r.training || r.caught;
+    if (!ui.timeRecord.hidden) ui.timeRecord.textContent = r.corrected < (previousBest ?? Infinity)
+      ? 'Meilleur temps · ' + clockText(r.corrected) : 'Record · ' + clockText(previousBest);
+    ui.stats.innerHTML = '<dl><div><dt>' + (r.caught ? 'Temps avant interception' : 'Votre temps') +
+      '</dt><dd>' + clockText(r.corrected ?? r.time) + '</dd></div><div><dt>Contacts</dt><dd>' +
+      r.contacts.length + '</dd></div></dl>';
+    return;
+  }
   ui.finishPlace.textContent = 'P' + r.position;
   ui.masteryReward.hidden = initialMastery || !data.mastery;
   ui.timeRecord.hidden = r.training;

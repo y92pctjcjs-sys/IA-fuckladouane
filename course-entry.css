@@ -26,5 +26,12 @@
 .fld-course-entry__link i { font: 700 17px/1 system-ui,sans-serif; }
 .fld-course-entry__link:hover { border-color: #e4b7f9; }
 .fld-course-entry__link:focus-visible { outline: 2px solid #dcb4ff; outline-offset: 3px; }
-.fld-course-entry__link--championship { color: #231726; background: #f1c984; border-color: #f1c984; }
-.fld-course-entry__link--championship:hover { background: #ffe2aa; }
+.fld-course-entry__link--duel {
+  min-height: 78px;
+  color: #fff5e8;
+  border-color: #df6349;
+  background: linear-gradient(90deg,#2c1722 12%,#2c1722e5 70%,#2c1722a0),
+    url('./course/championship/assets/duel-89.webp') 58% 63% / 105% auto no-repeat, #2c1722;
+}
+.fld-course-entry__link--duel:hover { border-color: #ffa38c; }
+.fld-course-entry__link--duel i { color: #ff977e; }

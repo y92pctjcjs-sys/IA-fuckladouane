@@ -7,10 +7,12 @@ export function analogValue(displacement,radius=52,sensitivity=1){
 export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
   const keys=new Set(),pointers=new Map(),buttons=[...root.querySelectorAll('[data-control]')];
   const pad=root.querySelector?.('[data-steering-pad]');
+  const arrows=root.querySelector?.('[data-steering-arrows]');
+  const arrowButtons=arrows?[...arrows.querySelectorAll('[data-control]')]:[];
   let analog=0,analogPointer=null;
   const codes=new Set(['ArrowLeft','ArrowRight','ArrowDown','KeyA','KeyD','KeyS','Space','ShiftLeft','ShiftRight','KeyP','Escape']);
   function clear(){
-    const releases=[...pointers].map(([id,control])=>[id,buttons.find(b=>b.dataset.control===control)]);if(analogPointer!==null)releases.push([analogPointer,pad]);
+    const releases=[...pointers].map(([id,control])=>[id,arrowButtons.some(b=>b.dataset.control===control)?arrows:buttons.find(b=>b.dataset.control===control)]);if(analogPointer!==null)releases.push([analogPointer,pad]);
     keys.clear();pointers.clear();analog=0;analogPointer=null;
     for(const [id,element] of releases)try{if(element?.hasPointerCapture?.(id))element.releasePointerCapture(id);}catch{/* The browser may already have cancelled the contact. */}
     for(const b of [...buttons,...(pad?[pad]:[])])b.classList.remove('held');
@@ -25,9 +27,24 @@ export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
   const listeners=[];
   function on(element,name,callback){element.addEventListener(name,callback);listeners.push([element,name,callback]);}
   for(const button of buttons){
+    if(arrowButtons.includes(button))continue;
     on(button,'pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);pointers.set(e.pointerId,button.dataset.control);button.classList.add('held');});
     const release=e=>{pointers.delete(e.pointerId);if(![...pointers.values()].includes(button.dataset.control))button.classList.remove('held');};
     for(const name of ['pointerup','pointercancel','lostpointercapture'])on(button,name,release);
+  }
+  if(arrows){
+    function paintArrows(){
+      for(const button of arrowButtons)button.classList.toggle('held',[...pointers.values()].includes(button.dataset.control));
+    }
+    function steer(e){
+      const rect=arrows.getBoundingClientRect();
+      pointers.set(e.pointerId,e.clientX<rect.left+rect.width/2?'left':'right');
+      paintArrows();
+    }
+    on(arrows,'pointerdown',e=>{e.preventDefault();arrows.setPointerCapture(e.pointerId);steer(e);});
+    on(arrows,'pointermove',e=>{if(pointers.has(e.pointerId))steer(e);});
+    const release=e=>{pointers.delete(e.pointerId);paintArrows();};
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])on(arrows,name,release);
   }
   if(pad){
     function move(e){
