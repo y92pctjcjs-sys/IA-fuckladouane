@@ -4,5 +4,5 @@ import('./main.js?v=fld-route-003').catch(error => {
   document.querySelector('#overlay').hidden = false;
   document.querySelector('#failure').hidden = false;
   document.querySelector('.tools').hidden=true;
-  document.querySelector('#failureMessage').textContent = 'Le moteur 3D n’a pas pu démarrer. WebGL doit être disponible et les fichiers locaux du jeu doivent être chargés. Rechargez cette page ou revenez au protocole.';
+  document.querySelector('#failureMessage').textContent = 'Le moteur 3D n’a pas pu démarrer. WebGL doit être disponible et les fichiers locaux du jeu doivent être chargés. Réessayez ou ouvrez l’arcade 2D.';
 });
