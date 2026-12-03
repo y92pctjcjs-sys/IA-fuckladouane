@@ -4,9 +4,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url));
 const blobHash=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
-test('original protocol modules, stylesheet, tests and domain remain byte-identical to main',()=>{
+test('original arcade modules, stylesheet, tests and domain remain byte-identical to main',()=>{
  const originals={
- 'app.js':'228ffee32cf4d91f0aaf715c2e3fea0f26a40723',
  'arcade.js':'a0fa9dafde93eb68e86fe76d08ca45b0db014dcd',
  'core.js':'ec5e55609b36ec3d88c55385c7d2c906911b8e83',
  'drop.js':'27540ed100cb8007a2d365afcaa2f4aa7b0eddec',
@@ -17,13 +16,22 @@ test('original protocol modules, stylesheet, tests and domain remain byte-identi
  'tests/drop.test.js':'5873393b3ca52f74131408eb542bd58dd8a82abc'};
  for(const [p,sha] of Object.entries(originals)) assert.equal(blobHash(read(p)),sha,p);
 });
-test('index has precisely two additions: an isolated stylesheet and a new-tab link after the intact footer',()=>{
+test('Bureau shows both courses above the scan without loading the engine',()=>{
  let html=read('index.html').toString();
- assert.match(html,/href="\.\/course.html" target="_blank" rel="noopener"/);
- assert.ok(html.indexOf('class="fld-course-entry"')>html.indexOf('id="secret404"'));
- html=html.replace('  <link rel="stylesheet" href="./course-entry.css">\n','').replace(/^  <aside class="fld-course-entry".*<\/aside>\n/m,'');
+ const entry=html.match(/  <nav class="fld-course-entry"[\s\S]+?<\/nav>\n\n/)[0];
+ assert.ok(html.indexOf(entry)<html.indexOf('id="main"'));
+ assert.match(entry,/href="\.\/championnat\.html"/);
+ assert.match(entry,/href="\.\/course\.html"/);
+ assert.match(entry,/Route 89 · 13 km/);
+ html=html.replace('  <link rel="stylesheet" href="./course-entry.css?v=motor-club-1">\n','').replace(entry,'').replace('./app.js?v=motor-club-1','./app.js?v=5');
  assert.equal(blobHash(Buffer.from(html)),'0fa94b82587811392bd9eb37b008b0a9f987f0cc');
  const references=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1]);assert.equal(references.some(p=>p.startsWith('./course/')),false);
+});
+test('Bureau arcade fallback uses the existing view switch with the scan as default',()=>{
+ const app=read('app.js').toString();
+ const entry='showView(new URLSearchParams(location.search).get("bureau") === "arcade" ? "arcade" : "scan", false);';
+ assert.ok(app.endsWith(entry+'\n'));
+ assert.equal(blobHash(Buffer.from(app.replace(entry,'showView("scan", false);'))),'228ffee32cf4d91f0aaf715c2e3fea0f26a40723');
 });
 test('button stylesheet selectors are prefixed and the engine is a locally vendored precise version',()=>{
  const css=read('course-entry.css').toString();
