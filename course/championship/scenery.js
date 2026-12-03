@@ -1,6 +1,7 @@
+import {actAt} from './story.js';
 import * as T from '../vendor/three.module.min.js';
 import {facadeMaterial, industrialMaterial, softTexture} from '../materials.js?v=fld-route-003';
-import {clamp, separation} from './track.js';
+import {clamp} from './track.js?v=la-copie-1';
 import {pineGeometry, raceAsphalt, rockGeometry, sampleNoise, wetReflection} from './art-materials.js';
 import {cityLandmark, cliff, customsIslands, floodlight, pitLane, tunnelRing} from './architecture.js';
 
@@ -241,18 +242,19 @@ export function buildScenery(scene, track, own) {
     if (track.tunnel) {
       for (let s=from+5;s<to;s+=10) {
         if (!track.inside(s)) continue;
-        tunnelRing(props,detail,s,width,weather,steel);
+        tunnelRing(props,detail,s,width,track.acts ? {...weather,lamps:'violet'} : weather,steel);
         if (Math.floor(s/10)%3 === 0 && !blackout) props.pool(s,0,width*1.58,13);
       }
     }
     for (let s=from+13;s<to;s+=26) {
       if (track.inside(s)) continue;
       const seed = Math.floor(s);
+      const roadsideLight = track.acts ? actAt(track,s).light : lamps;
       for (const side of [-1,1]) {
         const x = side*(width+2.9);
         props.block('navy',s,x,3,.19,6,.22);
         props.block('rail',s,x-side*.87,5.96,1.9,.13,.23);
-        props.block(lamps,s,x-side*1.72,5.88,1,.10,.36);
+        props.block(roadsideLight,s,x-side*1.72,5.88,1,.10,.36);
         detail.halo(s-.24,x-side*1.72,5.85,2.1);
         if (wet) props.reflection(lamps,s-4,side*(width-1.25),2.25,14);
         else props.pool(s,side*(width-1.6),7.4,12);
@@ -263,13 +265,13 @@ export function buildScenery(scene, track, own) {
           const side = i%2 ? -1 : 1, height = 4+sampleNoise(seed,i)*10;
           const x = side*(width+5+sampleNoise(seed,i+41)*26);
           const bank = kind === 'city' || kind === 'tunnel' ? 5.85*clamp((Math.abs(x)-width-2.7)/27.3,0,1.09) : 0;
-          const foreground = kind === 'city' && Math.abs(separation(s,0,track.length)) < 185;
+          const foreground = kind === 'city' && Math.abs(track.gap(s,0)) < 185;
           if (!foreground || i < 2) {
             const size = foreground ? height*.64 : height;
             props.tree(s+i*3-5,x,-.3-bank,size*(.61+sampleNoise(seed,i+18)*.28),size,size*.69,i*1.35);
           }
         }
-        if (kind === 'tunnel' || (kind === 'city' && Math.abs(separation(s,0,track.length)) > 185)) {
+        if (kind === 'tunnel' || (kind === 'city' && Math.abs(track.gap(s,0)) > 185)) {
           cliff(props,detail,s,width,track.reverse ? 1 : -1,seed);
         }
       } else if (kind === 'rain') {
@@ -342,11 +344,11 @@ export function buildScenery(scene, track, own) {
   if (track.duel) {
     for (const side of [-1,1]) {
       const shoulder = side*(width+.48);
-      for (const s of [-12,0,9]) {
+      for (const s of track.open ? [track.nodes[1]-10,track.nodes[1],track.finishDistance] : [-12,0,9]) {
         props.block('black',s,shoulder,.26,.42,.52,.52);
         props.block('red',s,shoulder,.55,.31,.12,.32);
       }
-      props.block('amber',0,side*(width-1.6),.036,2.4,.021,.12);
+      props.block('amber',track.open ? track.finishDistance : 0,side*(width-1.6),.036,2.4,.021,.12);
     }
   } else {
     for (let lane=0; lane<16; lane++) {
@@ -497,10 +499,10 @@ export function buildScenery(scene, track, own) {
   const windowTint = new T.Color();
   return {ready:Promise.all(assets), update(s, pixels, time, reduced) {
     if (pitWindows) {
-      pitWindows.visible = Math.abs(separation(70,s,track.length)) < 225;
+      pitWindows.visible = Math.abs(track.gap(70,s)) < 225;
       if (pitWindows.visible) {
         for (let i=0;i<pitWindows.count;i++) {
-          const passed = separation(s,13+i*10,track.length);
+          const passed = track.gap(s,13+i*10);
           const glow = track.duel ? (i%5 === 1 ? .47 : 0) : reduced || time === 0 ? (i%4 === 1 ? .75 : 0)
             : T.MathUtils.smoothstep(passed,-13,4)*(1-T.MathUtils.smoothstep(passed,34,81));
           pitWindows.setColorAt(i,windowTint.copy(darkWindow).lerp(brightWindow,.07+.93*glow));
@@ -509,9 +511,9 @@ export function buildScenery(scene, track, own) {
       }
     }
     const view = weather.view ?? (pixels ? 360 : 460);
-    if (posterGroup) posterGroup.visible = Math.abs(separation(poster.s,s,track.length)) < 115;
+    if (posterGroup) posterGroup.visible = Math.abs(track.gap(poster.s,s)) < 115;
     for (const {s:at,islandDetail,stamp} of customs) {
-      islandDetail.visible = Math.abs(separation(at,s,track.length)) < (pixels ? 108 : 195);
+      islandDetail.visible = Math.abs(track.gap(at,s)) < (pixels ? 108 : 195);
       if (islandDetail.visible) stamp.rotation.y = reduced ? .55 : time*1.35+at;
     }
     if (wave.length) {
@@ -521,7 +523,7 @@ export function buildScenery(scene, track, own) {
       const centre = start + 30 + (end-start-60)*fraction;
       wave.forEach((strip,i) => {
         const at = centre + (i-2)*7;
-        strip.visible = Math.abs(separation(at,s,track.length)) < 115;
+        strip.visible = Math.abs(track.gap(at,s)) < 115;
         if (!strip.visible) return;
         const p = track.sample(at,Math.sin(i*1.55)*1.2);
         strip.position.set(p.x,p.y+6.57,p.z);
@@ -530,11 +532,11 @@ export function buildScenery(scene, track, own) {
       });
     }
     for (const {district,centre,maxLift} of liftedDistricts) {
-      const distance = Math.abs(separation(centre,s,track.length));
+      const distance = Math.abs(track.gap(centre,s));
       district.position.y = maxLift*(reduced ? .78 : 1-.83*T.MathUtils.smoothstep(distance,120,310));
     }
     for (const item of chunks) {
-      const distance = Math.abs(separation(item.center,s,track.length));
+      const distance = Math.abs(track.gap(item.center,s));
       item.group.visible = distance < view;
       item.smaller.visible = distance < (pixels ? 108 : 195);
     }

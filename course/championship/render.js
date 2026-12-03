@@ -6,9 +6,9 @@ import {environmentTexture, softTexture} from '../materials.js?v=fld-route-003';
 import {setMasteryRims} from '../mastery-rims.js?v=motor-club-3';
 import {createQuality} from '../quality.js?v=fld-route-003';
 import {cityLandmark} from './architecture.js';
-import {buildScenery} from './scenery.js?v=duel-89-1';
+import {buildScenery} from './scenery.js?v=la-copie-1';
 import {PLAYER_ID,RIVAL_ID} from './duel.js';
-import {clamp, separation} from './track.js';
+import {clamp} from './track.js?v=la-copie-1';
 
 export function createScene(canvas, track, appearance, rims = false) {
   const renderer = new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
@@ -245,7 +245,7 @@ export function createScene(canvas, track, appearance, rims = false) {
     const rear = track.sample(cameraS,cameraSide);
     const ahead = track.sample(p.s+(portrait ? 34 : 40),cameraSide);
     const inside = track.inside(cameraS+31) || track.inside(cameraS-12);
-    const gateDistance = Math.min(...gantries.map(s => Math.abs(separation(s,cameraS,track.length))));
+    const gateDistance = Math.min(...gantries.map(s => Math.abs(track.gap(s,cameraS))));
     const clearance = inside ? 0 : T.MathUtils.smoothstep(gateDistance,12,52);
     const raised = portrait ? 7.4 : 6.2;
     const height = circuit ? T.MathUtils.lerp(3.35,portrait ? 5.3 : 4.65,clearance) : T.MathUtils.lerp(4.65,raised,clearance);
@@ -265,7 +265,7 @@ export function createScene(canvas, track, appearance, rims = false) {
     let coarseCount = 0;
 
     for (const car of race.pack) {
-      const gap = separation(car.s,p.s,track.length);
+      const gap = track.gap(car.s,p.s);
       const far = car !== p && (Math.abs(gap) > (compact ? 15 : 48) || Math.abs(car.x-p.x) > track.width * 1.65);
       const visible = gap > -38 && gap < 264 && (!finish || car === p || gap > 7);
       const mesh = far ? chassis : detailed[car.id];

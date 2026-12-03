@@ -1,4 +1,4 @@
-import {clamp, separation} from './track.js';
+import {clamp} from './track.js?v=la-copie-1';
 
 export const skillLevels = [
   {name:'Découverte', pace:.88, cruise:50, reaction:.38},
@@ -11,7 +11,7 @@ export function draft(car, pack, track) {
   let wake = 0;
   for (const other of pack) {
     if (other === car) continue;
-    const gap = separation(other.s, car.s, track.length);
+    const gap = track.gap(other.s,car.s);
     const offset = Math.abs(other.x - car.x);
     if (gap > 5 && gap < 45 && offset < 1.65 && other.speed > 20) {
       wake = Math.max(wake, (1 - (gap - 5) / 40) * (1 - offset / 1.65));
@@ -23,7 +23,7 @@ export function draft(car, pack, track) {
 function canMove(car, lane, pack, track, yielding = false) {
   for (const other of pack) {
     if (other === car) continue;
-    const gap = separation(other.s, car.s, track.length);
+    const gap = track.gap(other.s,car.s);
     const movingAway = (car.x - other.x) * (lane - car.x) >= 0 &&
       Math.abs(other.x - lane) > Math.abs(other.x - car.x) + .08;
     const slowTrailer = gap < -4.6 && other.speed < 3 && other.speed <= car.speed + .45;
@@ -49,7 +49,7 @@ export function drivePilot(car, race, dt) {
   let lead = null, gap = 64, parked = null, parkedGap = 54;
   for (const other of pack) {
     if (other === car) continue;
-    const distance = separation(other.s, car.s, track.length);
+    const distance = track.gap(other.s,car.s);
     if (distance > -8 && distance < 54 && other.s > 10 && other.speed < 2.3 &&
         (other === race.player || (parked !== race.player && distance < parkedGap))) {
       parked = other;

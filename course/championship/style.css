@@ -487,3 +487,13 @@ body.duel {
   .duel #controls .pedals { grid-template-columns: repeat(3,minmax(65px,1fr)); }
   .duel #controls .pedals [data-control=brake] { grid-column: auto; }
 }
+.duel #radio {
+  grid-column: 1/-1;
+  max-width: min(100%,36ch);
+  margin: 0;
+  padding: 6px 9px;
+  color: #fff3f9;
+  background: #28182bef;
+  border-left: 2px solid #ff9a79;
+  font: 650 12px/1.26 system-ui,sans-serif;
+}

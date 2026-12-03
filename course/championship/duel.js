@@ -1,14 +1,6 @@
-export const DUEL_LAPS = 2;
 export const PLAYER_ID = 6;
 export const RIVAL_ID = 1;
-export const DUEL_RULESET = 'duel-89-v1';
 export const DUEL_SAVE_KEY = 'fld.swagistan.duel89.v1';
-
-export function duelTrack(config) {
-  return {...config, duel:true, accent:'#fd714e', fog:'#252033',
-    conditions:{sky:['#100c1e','#42223b','#efac97'],lamps:'red',view:380},
-    structures:[[0,'ACCÈS DE SERVICE','red']]};
-}
 
 export function createDuelSave(storage) {
   const validTime = time => Number.isFinite(time) && time > 0;

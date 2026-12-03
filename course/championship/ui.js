@@ -1,8 +1,7 @@
-import {DUEL_LAPS} from './duel.js';
+import {actAt} from './story.js';
 import {stages} from './catalog.js';
 import {variantHint, variantOpen, variants} from './variants.js';
-import {skillLevels} from './pilots.js';
-import {separation} from './track.js';
+import {skillLevels} from './pilots.js?v=la-copie-1';
 
 export const clockText = seconds => {
   const centis = Math.floor(Math.max(0,seconds)*100);
@@ -28,7 +27,7 @@ export function mountUI(root, duel = false) {
         <div class="pit-copy">
           <h1 id="title" tabindex="-1">${duel ? 'DUEL <em>89</em>' : 'Championnat<br><em>Swagistan</em>'}</h1>
           <div class="selection"><h2 id="trackTitle" ${duel ? 'hidden' : ''}></h2><p id="trackCue"></p></div>
-          <button class="primary" id="start" type="button">${duel ? 'Partir en duel ' : 'Prendre le départ <span aria-hidden="true">↗︎</span>'}</button>
+          <button class="primary" id="start" type="button">${duel ? 'Fuir avec Mina ' : 'Prendre le départ <span aria-hidden="true">↗︎</span>'}</button>
           <p id="setup"></p>
           <nav class="pit-links" aria-label="Autres courses et garage">
             <a class="pit-garage" href="${garage}">Garage</a>
@@ -58,7 +57,7 @@ export function mountUI(root, duel = false) {
         <div class="chips">
           <span id="rivalGap" hidden></span><span id="wake" hidden>SILLAGE</span><span id="patrol" hidden></span><span id="penalty" hidden></span>
         </div>
-        <p id="notice" role="status"></p><p id="coach"></p>
+        <p id="notice" role="status"></p><p id="coach"></p><p id="radio" role="status" hidden></p>
       </section>
       <p class="countdown" id="countdown" aria-live="polite" hidden></p>
       <p class="arrival" id="arrival" hidden>Frontière franchie</p>
@@ -124,8 +123,8 @@ export function mountUI(root, duel = false) {
 
 export function paintMenu(ui, index, data, selected = '', duel = false) {
   if (duel) {
-    ui.trackCue.textContent = 'Deux pilotes. La douane derrière. Prenez la tête et gardez-la jusqu’à la sortie.';
-    ui.setup.textContent = DUEL_LAPS + ' tours · ' + (data.settings.training ? 'Entraînement' : 'Circuit 89');
+    ui.trackCue.textContent = 'Le frère de Mina a disparu au poste 89. Elle a volé le registre du Bureau. Faites passer la copie au relais FLD avant que la douane vous rattrape.';
+    ui.setup.textContent = data.settings.training ? 'Entraînement' : 'La copie · 4 actes';
     return;
   }
   const options = [{id:'',name:'Circuit de base',cue:stages[index].cue},...variants[index]];
@@ -180,10 +179,10 @@ function drivingCue(race) {
   if (race.time < 5) return race.duel ? 'Direction à gauche · Frein et nitro à droite' :
     'Accélération automatique · Direction à gauche · Frein à droite';
   const bend = track.bends.find(({entry,exit}) =>
-    separation(entry,player.s,track.length) < 105 && separation(exit,player.s,track.length) > -50);
+    track.gap(entry,player.s) < 105 && track.gap(exit,player.s) > -50);
   if (!bend) return player.draft > .22 ? 'Sillage · Sortez avant la portière' : '';
-  const entry = separation(bend.entry,player.s,track.length);
-  const exit = separation(bend.exit,player.s,track.length);
+  const entry = track.gap(bend.entry,player.s);
+  const exit = track.gap(bend.exit,player.s);
   const pace = track.guideAt(player.s).pace;
   if (entry > 0) return player.braking ? 'Freinage en ligne' : entry <= 54 ? 'Freinez en ligne' : 'Repère 100 m · Préparez le freinage';
   if (exit <= 30 && Math.abs(player.steer) < .20 && !player.braking) return 'Voiture droite · Nitro en sortie';
@@ -199,9 +198,15 @@ export function paintRace(ui, race, place) {
   ui.rivalGap.hidden = !race.duel || race.state === 'COUNTDOWN';
   if (!ui.rivalGap.hidden) {
     const gap = Math.round(race.opponents[0].s-race.player.s);
-    ui.rivalGap.textContent = gap === 0 ? 'RIVAL · CÔTE À CÔTE' : 'RIVAL · ' + Math.abs(gap) + ' M ' + (gap > 0 ? 'DEVANT' : 'DERRIÈRE');
+    ui.rivalGap.textContent = gap === 0 ? 'MINA · CÔTE À CÔTE' : 'MINA · ' + Math.abs(gap) + ' M ' + (gap > 0 ? 'DEVANT' : 'DERRIÈRE');
   }
-  ui.lap.textContent = 'TOUR ' + race.lap + ' / ' + race.settings.laps;
+  const act = race.track.acts && actAt(race.track,race.player.s);
+  ui.lap.textContent = act ? (race.track.acts.indexOf(act)+1) + '/4 · ' + act.title : 'TOUR ' + race.lap + ' / ' + race.settings.laps;
+  if (act) {
+    const airing = race.state === 'RACE' && race.player.s < race.track.nodes[act.node]+240;
+    ui.radio.hidden = !airing;
+    if (airing && ui.radio.textContent !== act.line) ui.radio.textContent = act.line;
+  }
   ui.clock.textContent = clockText(race.time);
   ui.speed.textContent = Math.round(race.player.speed*3.6);
   ui.nitro.value = race.player.nitro;
@@ -220,7 +225,7 @@ export function paintRace(ui, race, place) {
   const notice = race.duel && race.capture > .2 && !race.settings.training ? 'INTERCEPTION · DÉGAGEZ-VOUS' :
     race.time < race.noticeUntil ? race.notice : '';
   if (ui.notice.textContent !== notice) ui.notice.textContent = notice;
-  const cue = notice ? '' : drivingCue(race);
+  const cue = notice || !ui.radio.hidden ? '' : drivingCue(race);
   if (ui.coach.textContent !== cue) ui.coach.textContent = cue;
   ui.countdown.hidden = race.state !== 'COUNTDOWN';
   if (!ui.countdown.hidden) {
@@ -233,8 +238,10 @@ export function paintResults(ui, race, index, data, selected, initialVariants, i
   const r = race.result;
   if (race.duel) {
     ui.finishPlace.hidden = true;
-    ui.finishTitle.textContent = r.caught ? 'INTERCEPTÉ' : r.outcome === 'win' ? 'DUEL GAGNÉ' : 'LE RIVAL A FILÉ';
-    ui.finishTown.textContent = 'Duel 89';
+    ui.finishTitle.textContent = r.caught ? 'INTERCEPTÉ' : r.outcome === 'win' ? 'COPIE TRANSMISE' : 'MINA EST PASSÉE';
+    ui.finishTown.textContent = r.caught
+      ? (r.delivered ? 'La douane t’arrête. Le relais diffuse déjà les noms.' : 'La douane t’arrête. Le signal de Mina se coupe. La copie n’est pas arrivée au relais.')
+      : r.outcome === 'win' ? 'Le premier nom à l’antenne est celui de son frère.' : 'Mina a transmis le registre. À la radio, elle prononce le nom de son frère.';
     ui.tip.textContent = r.tip;
     ui.timeRecord.hidden = r.training || r.caught;
     if (!ui.timeRecord.hidden) ui.timeRecord.textContent = r.corrected < (previousBest ?? Infinity)

@@ -3,12 +3,14 @@ import {createAudio} from '../audio.js?v=motor-club-2';
 import {createAppearance} from '../vehicle-skins.js?v=fld-route-003';
 import {stages} from './catalog.js';
 import {configureVariant, variantOpen, variants} from './variants.js';
-import {buildTrack, separation, wrap} from './track.js';
-import {createChampionshipRace, livePlace, stepChampionship, STEP} from './race.js?v=duel-89-1';
+import {buildTrack, wrap} from './track.js?v=la-copie-1';
+import {createChampionshipRace, livePlace, stepChampionship, STEP} from './race.js?v=la-copie-1';
 import {createChampionshipSave, SAVE_KEY, timeCategory} from './save.js';
-import {mountUI, paintMenu, paintRace, paintResults, paintSettings} from './ui.js?v=duel-89-1';
+import {mountUI, paintMenu, paintRace, paintResults, paintSettings} from './ui.js?v=la-copie-1';
 
-import {DUEL_LAPS,DUEL_RULESET,DUEL_SAVE_KEY,createDuelSave,duelTrack} from './duel.js';
+import {DUEL_SAVE_KEY,createDuelSave} from './duel.js';
+
+import {actAt,STORY_RULESET,storyTrack} from './story.js';
 
 const duel = new URLSearchParams(location.search).get('mode') === 'duel';
 if (duel) {
@@ -38,7 +40,7 @@ let index = 0, variant = '', loadedCourse = '', scene, track, race, previousStat
 let contextLost = false, loading = false, startedAt = 0, lastRender = null, debt = 0, lastHUD = -1;
 let completed, posterSaved, initialVariants, lastCue, initialMastery, category, previousBest;
 const aria = (el,key,value) => el.setAttribute(key,String(value));
-const rendererModule = () => import('./render.js?v=duel-89-1');
+const rendererModule = () => import('./render.js?v=la-copie-1');
 const prepared = new Map();
 
 function prepareCourse(i) {
@@ -95,7 +97,7 @@ function showMenu(keepError = false) {
 function audioUpdate() {
   const {player:p} = race;
   const marker = track.structures.find(([node]) =>
-    Math.abs(separation(track.nodes[node],p.s,track.length)) < 6);
+    Math.abs(track.gap(track.nodes[node],p.s)) < 6);
   if (race.state === 'RACE' && marker) {
     const [node] = marker;
     const pass = node + ':' + Math.round((p.s-track.nodes[node])/track.length);
@@ -105,7 +107,7 @@ function audioUpdate() {
     }
   }
   audio.update({state:race.state,s:p.s,time:race.time,speed:p.speed,pressure:race.pressure,
-    audioSector:Math.min(4,index+Number(wrap(p.s,track.length)>track.length*.63)),
+    audioSector:duel ? track.acts.indexOf(actAt(track,p.s)) : Math.min(4,index+Number(wrap(p.s,track.length)>track.length*.63)),
     inTunnel:track.inside(p.s),playTaunts:false,cops:race.patrols,
     drifting:p.drift>.18,driftBlend:p.drift,boosting:p.boost,scraping:p.wall,
     hitSerial:race.hitSerial,revealSerial:race.patrolCount,result:race.result ? {won:!duel || race.result.outcome==='win'} : null});
@@ -132,7 +134,7 @@ async function startRace() {
       disposeScene();
       const [{default:config},{createScene}] = await prepareCourse(index);
       const layout = variants[index].find(v => v.id === variant);
-      track = buildTrack(duel ? duelTrack(config) : configureVariant(config,layout));
+      track = buildTrack(duel ? storyTrack() : configureVariant(config,layout));
       scene = createScene(canvas,track,appearance,data.rims);
       await scene.ready;
       if (contextLost || !scene) throw Error('Contexte WebGL interrompu');
@@ -140,7 +142,7 @@ async function startRace() {
     }
     const {settings} = data;
     const tier = settings.difficulty === 'progressive' ? (duel ? 1 : data.tier) : Number(settings.difficulty);
-    category = duel ? [DUEL_RULESET,DUEL_LAPS,tier,settings.aggression,Math.round(settings.wake*10)].join('/') : timeCategory(index,variant,settings,tier);
+    category = duel ? [STORY_RULESET,tier,settings.aggression,Math.round(settings.wake*10)].join('/') : timeCategory(index,variant,settings,tier);
     previousBest = duel ? duelSave.best(category) : data.times[category];
     initialMastery = data.mastery;
     race = createChampionshipRace(track,settings,tier);
@@ -176,7 +178,7 @@ async function startRace() {
   } finally {
     loading = false;
     ui.loadStatus.textContent = '';
-    if (ui.error.hidden) startLabel.nodeValue = startText === 'Réessayer ' ? (duel ? 'Partir en duel ' : 'Prendre le départ ') : startText;
+    if (ui.error.hidden) startLabel.nodeValue = startText === 'Réessayer ' ? (duel ? 'Fuir avec Mina ' : 'Prendre le départ ') : startText;
     ui.start.disabled = contextLost;
     ui.replay.disabled = false;
   }
