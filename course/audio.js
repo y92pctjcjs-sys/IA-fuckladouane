@@ -79,7 +79,7 @@ export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThi
   if(nextTime<context.currentTime-.1){const skipped=Math.ceil((context.currentTime-nextTime)/STEP_SECONDS);nextStep+=skipped;nextTime+=skipped*STEP_SECONDS;}
   let budget=8;
   while(nextTime<context.currentTime+.12&&budget-->0){
-   const arrival=Boolean(latest.result?.won),sector=sectorAt(latest.s);
+   const arrival=Boolean(latest.result?.won),sector=latest.audioSector??sectorAt(latest.s);
    for(const event of scoreEvents(nextStep,sector,latest.pressure,arrival))voice(event,nextTime+event.offset);
    nextStep++;nextTime+=STEP_SECONDS;
   }
@@ -108,12 +108,12 @@ export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThi
    smooth(wind.gain.gain,on?.016*(r.speed/55)**2:0);smooth(wind.filter.frequency,500+r.speed*24);
    smooth(skid.gain.gain,on&&r.drifting?.026*r.driftBlend: r.scraping?.015:0);
    smooth(boost.gain.gain,on&&r.boosting?.038:0);
-   const inTunnel=stageAt(r.s).kind==='tunnel';smooth(tunnel.gain.gain,on&&inTunnel?.018:0,.3);
+   const inTunnel=r.inTunnel??(stageAt(r.s).kind==='tunnel');smooth(tunnel.gain.gain,on&&inTunnel?.018:0,.3);
    const proximity=Math.max(0,...(r.cops||[]).filter(c=>c.active).map(c=>1-Math.abs(r.s-c.s)/95));
    const sirenGate=(Math.sin(r.time*1.6)>-.3?1:.22);smooth(siren.node.frequency,600+Math.sin(r.time*4.2)*180,.07);smooth(siren.gain.gain,on?.013*proximity*sirenGate:0,.25);
    if(on&&r.revealSerial&&r.revealSerial!==lastReveal){lastReveal=r.revealSerial;for(const [i,n] of [57,64,69].entries())voice({kind:'bell',midi:n,duration:.24,volume:.065},now+i*.085,fxBus);}
-   if(hitChanged&&(on||r.state==='INTERCEPTION')){voice({kind:r.impactKind==='scrape'?'scrape':'crash',midi:0,duration:.16,volume:.13},now,fxBus);voice({kind:'impact',midi:40,duration:.22,volume:.22},now,fxBus);taunt(tauntIndex(r.seed,serial),now+.035);}
-   const sector=sectorAt(r.s);if(on&&sector!==lastSector){if(lastSector>=0)for(const [i,n] of[64,67,71].entries())voice({kind:'bell',midi:n,duration:.25,volume:.07},now+i*.09,fxBus);lastSector=sector;}
+   if(hitChanged&&(on||r.state==='INTERCEPTION')){voice({kind:r.impactKind==='scrape'?'scrape':'crash',midi:0,duration:.16,volume:.13},now,fxBus);voice({kind:'impact',midi:40,duration:.22,volume:.22},now,fxBus);if(r.playTaunts!==false)taunt(tauntIndex(r.seed,serial),now+.035);}
+   const sector=r.audioSector??sectorAt(r.s);if(on&&sector!==lastSector){if(lastSector>=0)for(const [i,n] of[64,67,71].entries())voice({kind:'bell',midi:n,duration:.25,volume:.07},now+i*.09,fxBus);lastSector=sector;}
    if(r.result?.won&&!lastArrival){lastArrival=true;cancelVoices();nextTime=now+.04;nextStep=Math.ceil(nextStep/16)*16;for(const [i,n] of[52,59,64,67].entries())voice({kind:'bell',midi:n,duration:1.8,volume:.08},now+i*.12,fxBus);}
   },
   dispose(){active=false;stopTimer();cancelVoices();tauntBuffers=[];for(const node of loops){try{node.stop?.();}catch{}node.disconnect();}if(context){context.onstatechange=null;context.close().catch(()=>{});}}
