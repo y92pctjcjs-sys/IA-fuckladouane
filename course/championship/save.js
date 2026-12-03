@@ -4,7 +4,7 @@ import {variantOpen, variants} from './variants.js';
 
 export const SAVE_KEY = 'fld.swagistan.championship.v1';
 export const defaults = {laps:3, difficulty:'progressive', aggression:30, wake:1,
-  graphics:'adaptive', training:false, engine:true, steering:'analog', sensitivity:1};
+  graphics:'adaptive', fps:60, training:false, engine:true, master:.75, music:.72, effects:.7, steering:'analog', sensitivity:1};
 
 const enumValue = (value, names, fallback) => names.includes(value) ? value : fallback;
 const numeric = (value, min, max, fallback) => Number.isFinite(value) ? clamp(value, min, max) : fallback;
@@ -16,6 +16,10 @@ export function sanitize(prefs = {}) {
     aggression:Math.round(numeric(prefs.aggression, 0, 100, defaults.aggression)),
     wake:numeric(prefs.wake, 0, 2, defaults.wake),
     graphics:enumValue(prefs.graphics, ['pixel','adaptive','hd'], defaults.graphics),
+    fps:enumValue(prefs.fps,[30,60],defaults.fps),
+    master:numeric(prefs.master,0,1,defaults.master),
+    music:numeric(prefs.music,0,1,defaults.music),
+    effects:numeric(prefs.effects,0,1,defaults.effects),
     training:prefs.training === true,
     engine:prefs.engine !== false,
     steering:enumValue(prefs.steering, ['analog','buttons'], defaults.steering),

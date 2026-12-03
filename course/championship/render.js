@@ -24,8 +24,10 @@ export function createScene(canvas, track, appearance) {
   scene.environment = environmentTexture();
   const camera = new T.PerspectiveCamera(56,1,.28,680);
   const resources = new Set();
+  let disposed = false;
   const own = resource => {
-    resources.add(resource);
+    if (disposed) resource.dispose();
+    else resources.add(resource);
     return resource;
   };
   const quality = createQuality('auto');
@@ -88,6 +90,7 @@ export function createScene(canvas, track, appearance) {
   const horizonFile = track.kind === 'city' ? 'horizon-city.webp' : 'horizon-ridge.webp';
   const horizonReady = new T.TextureLoader().loadAsync(new URL('./assets/' + horizonFile,import.meta.url).href).then(texture => {
     own(texture);
+    if (disposed) return;
     texture.colorSpace = T.SRGBColorSpace;
     texture.wrapS = T.MirroredRepeatWrapping;
     sky.material.uniforms.art.value = texture;
@@ -349,9 +352,11 @@ export function createScene(canvas, track, appearance) {
     resize(true);
   }, get stats() {
     return {fps:quality.fps, ratio:bufferRatio, draws:renderer.info.render.calls,
-      triangles:renderer.info.render.triangles, width:canvas.width, height:canvas.height};
+      triangles:renderer.info.render.triangles, geometries:renderer.info.memory.geometries, textures:renderer.info.memory.textures, width:canvas.width, height:canvas.height};
   }, dispose() {
+    disposed = true;
     for (const resource of resources) resource.dispose();
+    resources.clear();
     renderer.dispose();
   }};
 }

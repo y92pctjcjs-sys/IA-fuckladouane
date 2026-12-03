@@ -1,9 +1,9 @@
 import {createInput} from '../input.js?v=fld-route-003';
-import {createAudio} from '../audio.js?v=fld-route-003';
+import {createAudio} from '../audio.js?v=motor-club-2';
 import {createAppearance} from '../vehicle-skins.js?v=fld-route-003';
 import {stages} from './catalog.js';
 import {configureVariant, variantOpen, variants} from './variants.js';
-import {buildTrack, wrap} from './track.js';
+import {buildTrack, separation, wrap} from './track.js';
 import {createChampionshipRace, livePlace, stepChampionship, STEP} from './race.js';
 import {createChampionshipSave, SAVE_KEY} from './save.js';
 import {mountUI, paintMenu, paintRace, paintResults, paintSettings} from './ui.js';
@@ -17,7 +17,8 @@ const ui = mountUI(document.querySelector('#app'));
 const audio = createAudio(togglePauseOnInterruption);
 const input = createInput(ui.controls,togglePause,() => ({sensitivity:save.data.settings.sensitivity}));
 let index = 0, variant = '', loadedCourse = '', scene, track, race, previousState, frame;
-let contextLost = false, loading = false, startedAt = 0, debt = 0, lastHUD = -1, completed, posterSaved, initialVariants;
+let contextLost = false, loading = false, startedAt = 0, lastRender = null, debt = 0, lastHUD = -1;
+let completed, posterSaved, initialVariants, lastCue;
 const aria = (el,key,value) => el.setAttribute(key,String(value));
 const rendererModule = () => import('./render.js');
 const prepared = new Map();
@@ -54,7 +55,7 @@ function applySettings() {
     if (race) scene.draw(race,0);
   }
   ui.controls.dataset.mode = settings.steering;
-  audio.configure({engineEnabled:settings.engine});
+  audio.configure({engineEnabled:settings.engine,master:settings.master,music:settings.music,effects:settings.effects});
 }
 
 function showMenu(keepError = false) {
@@ -74,6 +75,16 @@ function showMenu(keepError = false) {
 
 function audioUpdate() {
   const {player:p} = race;
+  const marker = track.structures.find(([node]) =>
+    Math.abs(separation(track.nodes[node],p.s,track.length)) < 6);
+  if (race.state === 'RACE' && marker) {
+    const [node] = marker;
+    const pass = node + ':' + Math.round((p.s-track.nodes[node])/track.length);
+    if (lastCue !== pass) {
+      lastCue = pass;
+      audio.courseCue(p.x/track.width,track.kind === 'city');
+    }
+  }
   audio.update({state:race.state,s:p.s,time:race.time,speed:p.speed,pressure:race.pressure,
     audioSector:Math.min(4,index+Number(wrap(p.s,track.length)>track.length*.63)),
     inTunnel:track.inside(p.s),playTaunts:false,cops:race.patrols,
@@ -111,7 +122,7 @@ async function startRace() {
     race = createChampionshipRace(track,settings,tier);
     race.posterSeen = posterSaved = data.posters[index];
     initialVariants = variants[index].filter(v => variantOpen(index,v.id,data)).map(v => v.id);
-    completed = null;
+    completed = lastCue = null;
     window.scrollTo(0,0);
     document.body.classList.add('racing');
     canvas.hidden = false;
@@ -150,6 +161,7 @@ async function startRace() {
 
 function resetFrame() {
   startedAt = 0;
+  lastRender = null;
   debt = 0;
   lastHUD = -1;
 }
@@ -174,7 +186,11 @@ function tick(timestamp) {
     finish();
     return;
   }
-  scene.draw(race,elapsed);
+  const renderElapsed = lastRender === null ? 0 : timestamp-lastRender;
+  if (lastRender === null || race.state !== prior || race.settings.fps !== 30 || renderElapsed >= 32) {
+    scene.draw(race,Math.min(.22,renderElapsed/1000));
+    lastRender = timestamp;
+  }
   if (timestamp-lastHUD >= 55 || prior !== race.state || lastHUD < 0) {
     lastHUD = timestamp;
     const arriving = race.state === 'ARRIVAL';
@@ -258,6 +274,10 @@ for (const [id, key, read] of [
   ['aggression','aggression',el => Number(el.value)],
   ['slipstream','wake',el => Number(el.value)],
   ['graphics','graphics',el => el.value],
+  ['fps','fps',el => Number(el.value)],
+  ['master','master',el => Number(el.value)],
+  ['music','music',el => Number(el.value)],
+  ['effects','effects',el => Number(el.value)],
   ['training','training',el => el.checked],
   ['engine','engine',el => el.checked],
   ['steering','steering',el => el.value],

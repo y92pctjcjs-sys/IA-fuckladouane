@@ -29,7 +29,7 @@ export function buildScenery(scene, track, own) {
   const asphalt = raceAsphalt(own,wet,kind === 'circuit');
   const steel = industrialMaterial('steel');
   const glass = own(new T.MeshStandardMaterial({color:'#3e6474', roughness:.32, metalness:.26,
-    emissive:'#344d63',emissiveIntensity:.30}));
+    emissive:'#344d63',emissiveIntensity:.20,transparent:true,opacity:.58,depthWrite:false}));
   const q = new T.Quaternion(), matrix = new T.Matrix4(), position = new T.Vector3(), scale = new T.Vector3();
   const euler = new T.Euler(0,0,0,'YXZ');
   const box = own(new T.BoxGeometry(1,1,1));
@@ -297,6 +297,7 @@ export function buildScenery(scene, track, own) {
     for (let i=-2; i<=2; i++) props.block(i % 2 ? 'red' : light,s-1.46,i*width*.305,5.79,.23,.22,.11);
   }
   const customs = [];
+  const wave = [];
   for (const [node,label,light] of track.structures) {
     const s = track.nodes[node];
     gantry(s,label,light);
@@ -312,7 +313,20 @@ export function buildScenery(scene, track, own) {
       }
       structure.mount();
       detail.mount();
-      customs.push({s,islandDetail});
+      const stamp = new T.Group();
+      const p = track.sample(s+7.25,width+2.55);
+      stamp.position.set(p.x,p.y+2.45,p.z);
+      const handle = new T.Mesh(box,paint.get('amber'));
+      handle.scale.set(.21,.35,.21);
+      const head = new T.Mesh(box,paint.get('red'));
+      head.scale.set(.52,.12,.34);
+      head.position.y = -.18;
+      const base = new T.Mesh(box,paint.get('base'));
+      base.scale.set(.92,.10,.53);
+      base.position.y = -.34;
+      stamp.add(handle,head,base);
+      islandDetail.add(stamp);
+      customs.push({s,islandDetail,stamp});
     }
   }
   for (const bend of track.bends) {
@@ -364,6 +378,15 @@ export function buildScenery(scene, track, own) {
     emblem(world,'fld-stands.webp',17.13,x,3.54,6.8,4.85);
   }
   if (kind === 'tunnel') {
+    const condensation = own(new T.MeshBasicMaterial({map:softTexture('glow'),color:blackout ? '#93547e' : '#cbb5ff',
+      transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
+    for (let i=0;i<5;i++) {
+      const strip = new T.Mesh(plane,condensation);
+      strip.scale.set(width*1.35,7,1);
+      strip.rotation.order = 'YXZ';
+      world.add(strip);
+      wave.push(strip);
+    }
     for (const node of track.tunnel) {
       const s = track.nodes[node];
       for (const side of [-1,1]) {
@@ -377,6 +400,7 @@ export function buildScenery(scene, track, own) {
     props.block('pink',s,x,5.14,4.8,.14,1.9);
     emblem(world,'fld-seal.webp',s-.86,x,2.8,4.07,4.07,{round:true});
   }
+  const liftedDistricts = [];
   if (kind === 'city') {
     const direction = track.reverse ? -1 : 1;
     const yaw = track.reverse ? Math.PI : 0;
@@ -390,6 +414,12 @@ export function buildScenery(scene, track, own) {
     for (const [row,{from,to,x,ground,scale}] of districts.entries()) {
       const district = new T.Group();
       world.add(district);
+      if (row === 1 || row === 4) {
+        const foundations = batch(world);
+        for (let s=from;s<to;s+=31) foundations.building(concrete,s*direction,x*direction,ground-3,32,5,32,yaw);
+        foundations.mount();
+        liftedDistricts.push({district,centre:(from+to)/2*direction,maxLift:row === 1 ? 8.5 : 6});
+      }
       const buildings = batch(district);
       for (let s=from,i=0;s<to;s+=17+Math.floor(rng(i+row*36)*12),i++) {
         const seed = i+row*79;
@@ -469,8 +499,28 @@ export function buildScenery(scene, track, own) {
     }
     const view = weather.view ?? (pixels ? 360 : 460);
     if (posterGroup) posterGroup.visible = Math.abs(separation(poster.s,s,track.length)) < 115;
-    for (const {s:at,islandDetail} of customs) {
+    for (const {s:at,islandDetail,stamp} of customs) {
       islandDetail.visible = Math.abs(separation(at,s,track.length)) < (pixels ? 108 : 195);
+      if (islandDetail.visible) stamp.rotation.y = reduced ? .55 : time*1.35+at;
+    }
+    if (wave.length) {
+      const start = track.nodes[track.tunnel[0]];
+      const end = track.nodes[track.tunnel[1]];
+      const fraction = reduced ? .43 : 1-(time*.48)%1;
+      const centre = start + 30 + (end-start-60)*fraction;
+      wave.forEach((strip,i) => {
+        const at = centre + (i-2)*7;
+        strip.visible = Math.abs(separation(at,s,track.length)) < 115;
+        if (!strip.visible) return;
+        const p = track.sample(at,Math.sin(i*1.55)*1.2);
+        strip.position.set(p.x,p.y+6.57,p.z);
+        strip.rotation.set(Math.PI/2-p.pitch,p.angle,0,'YXZ');
+        strip.material.opacity = blackout ? .13 : .34;
+      });
+    }
+    for (const {district,centre,maxLift} of liftedDistricts) {
+      const distance = Math.abs(separation(centre,s,track.length));
+      district.position.y = maxLift*(reduced ? .78 : 1-.83*T.MathUtils.smoothstep(distance,120,310));
     }
     for (const item of chunks) {
       const distance = Math.abs(separation(item.center,s,track.length));

@@ -97,6 +97,10 @@ export function mountUI(root) {
         <label>Entraînement <input id="training" type="checkbox"></label>
         <p class="hint">Les règles s’appliquent au départ suivant. Entraînement sans dégâts ni pénalités.</p>
         <label>Graphismes <select id="graphics">${option('pixel','Pixel arcade')}${option('adaptive','Adaptatif')}${option('hd','Haute définition')}</select></label>
+        <label>Cadence <select id="fps">${option(60,'Native')}${option(30,'30 i/s')}</select></label>
+        <label>Volume général <input id="master" type="range" min="0" max="1" step=".01"></label>
+        <label>Musique <input id="music" type="range" min="0" max="1" step=".01"></label>
+        <label>Effets <input id="effects" type="range" min="0" max="1" step=".01"></label>
         <label>Moteur sonore <input id="engine" type="checkbox"></label>
         <label>Direction tactile <select id="steering">${option('analog','Zone analogique')}${option('buttons','Deux boutons')}</select></label>
         <label>Sensibilité <input id="sensitivity" type="range" min=".6" max="1.5" step=".05"></label>
@@ -140,7 +144,7 @@ export function paintMenu(ui, index, data, selected = '') {
 
 export function paintSettings(ui, data, stats) {
   const prefs = data.settings;
-  for (const key of ['laps','difficulty','aggression','graphics','steering','sensitivity']) ui[key].value = prefs[key];
+  for (const key of ['laps','difficulty','aggression','graphics','fps','master','music','effects','steering','sensitivity']) ui[key].value = prefs[key];
   ui.slipstream.value = prefs.wake;
   ui.training.checked = prefs.training;
   ui.engine.checked = prefs.engine;
