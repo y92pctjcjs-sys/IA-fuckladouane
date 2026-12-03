@@ -6,12 +6,13 @@ const angleDelta = (a, b) => separation(a, b, 2 * Math.PI);
 
 export function buildTrack(config) {
   const anchors = config.points.map(([x, z, y = 0]) => ({x, y, z}));
-  const index = i => wrap(i, anchors.length);
+  const index = i => config.open ? clamp(i,0,anchors.length-1) : wrap(i, anchors.length);
   const tangents = anchors.map((_, i) => heading(anchors[index(i - 1)], anchors[index(i + 1)]));
   const points = [];
   const nodes = [];
   let length = 0;
   anchors.forEach((start, i) => {
+    if (config.open && i === anchors.length-1) return;
     const end = anchors[index(i + 1)];
     const chord = Math.hypot(end.x - start.x, end.z - start.z);
     const steps = Math.ceil(chord / 1.7);
@@ -39,8 +40,12 @@ export function buildTrack(config) {
     }
   });
 
+  if (config.open) nodes.push(length);
+  const position = s => config.open ? clamp(s,0,length) : wrap(s,length);
+  const gap = (a,b) => config.open ? a-b : separation(a,b,length);
+
   function sample(distance, lateral = 0) {
-    const s = wrap(distance, length);
+    const s = position(distance);
     let lo = 0, hi = points.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
@@ -62,30 +67,30 @@ export function buildTrack(config) {
   const poster = config.poster && {...config.poster, s:wrap(nodes[config.poster.node]+config.poster.offset,length)};
   const cornerGrip = config.variant ? 13 + 4*clamp((config.grip-.77)/.22,0,1) : wet ? 13 : 17;
   const bends = config.turns.map(({apex, limit, span}) => {
-    const s = nodes[apex], entry = wrap(s - span, length);
-    return {apex:s, entry, exit:wrap(s + span, length), span, limit,
-      brake100:wrap(entry - 100, length), brake50:wrap(entry - 50, length)};
+    const s = nodes[apex], entry = position(s-span);
+    return {apex:s, entry, exit:position(s+span), span, limit,
+      brake100:position(entry-100), brake50:position(entry-50)};
   });
-  const between = (s, [a, b]) => wrap(s - nodes[a], length) <= wrap(nodes[b] - nodes[a], length);
+  const between = (s, [a, b]) => config.open ? s >= nodes[a] && s <= nodes[b] : wrap(s - nodes[a], length) <= wrap(nodes[b] - nodes[a], length);
   const counts = Math.ceil(length / 3), stride = length / counts;
   const guide = Array.from({length:counts}, (_, i) => {
     const s = i * stride;
     const curve = angleDelta(sample(s + 10).angle, sample(s - 10).angle) / 20;
-    const zone = bends.find(bend => Math.abs(separation(s, bend.apex, length)) < bend.span);
+    const zone = bends.find(bend => Math.abs(gap(s,bend.apex)) < bend.span);
     const passing = config.passes.some(range => between(s, range)) && Math.abs(curve) < .0022;
     const styleSpeed = zone
-      ? zone.limit + Math.pow(Math.abs(separation(s, zone.apex, length)) / zone.span, 1.5) * 7
+      ? zone.limit + Math.pow(Math.abs(gap(s,zone.apex)) / zone.span, 1.5) * 7
       : 65;
     const curveSpeed = Math.sqrt(cornerGrip / Math.max(.001, Math.abs(curve)));
     return {curve, passing, pace:clamp(Math.min(styleSpeed, curveSpeed), 24, 65),
       apexLine:zone ? -Math.sign(curve) * config.width * .29 : 0};
   });
   // Apply a braking envelope backwards, including the seam between laps.
-  for (let i = 2 * counts - 1; i >= 0; i--) {
+  for (let i = config.open ? counts-2 : 2*counts-1; i >= 0; i--) {
     const here = guide[i % counts], ahead = guide[(i + 1) % counts];
     here.pace = Math.min(here.pace, Math.sqrt(ahead.pace ** 2 + 2 * stride * 10 * config.grip));
   }
-  return {...config, weather, poster, length, nodes, bends, sample,
-    guideAt:s => guide[Math.floor(wrap(s, length) / stride) % counts],
+  return {...config, weather, poster, length, nodes, bends, sample, gap, finishDistance:config.open ? nodes[config.finishNode] : length,
+    guideAt:s => guide[Math.min(counts-1,Math.floor(position(s)/stride))],
     inside:s => config.tunnel ? between(s, config.tunnel) : false};
 }

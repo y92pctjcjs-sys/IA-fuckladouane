@@ -214,3 +214,51 @@ test('Circuit 89 rewards a clean race with its poster and records times per rule
   assert.equal(reload.settings.graphics,'hd');
   assert.deepEqual(reload.times,{[three]:125,[two]:79,[rain]:132,[expert]:117});
 });
+
+test('duel times and default thumb controls have their own save', async () => {
+  const {DUEL_SAVE_KEY,createDuelSave} = await import('../championship/duel.js');
+  const storage = memory([[ 'fld.swagistan.championship.v1','original payload' ]]);
+  const save = createDuelSave(storage);
+  const category = 'la-copie-v1/1/30/10';
+  assert.equal(save.steering,'buttons');
+  save.setSteering('analog');
+  save.complete(category,{corrected:63,outcome:'win'});
+  save.complete(category,{corrected:61,outcome:'loss'});
+  save.complete(category,{corrected:59,outcome:'caught'});
+  save.complete(category,{corrected:48,outcome:'win',training:true});
+  assert.equal(save.best(category),61);
+  const next = createDuelSave(storage);
+  assert.equal(next.steering,'analog');
+  assert.equal(next.best(category),61);
+  assert.ok(storage.getItem(DUEL_SAVE_KEY));
+  assert.equal(storage.getItem('fld.swagistan.championship.v1'),'original payload');
+});
+
+test('La copie runs through four acts to a one-way finish and supports win, loss and interception', async () => {
+  const {actAt,storyTrack} = await import('../championship/story.js');
+  const track = buildTrack(storyTrack());
+  assert.ok(track.finishDistance < track.length && track.finishDistance > 2900);
+  assert.notDeepEqual(track.sample(track.length),track.sample(0));
+  assert.equal(track.gap(track.length-1,1),track.length-2);
+  assert.ok(track.inside(track.nodes[5]) && !track.inside(track.nodes[9]));
+  for (const [mode,expected] of [['hold','caught'],['idle','loss'],['drive','win'],['training',undefined]]) {
+    const race = createChampionshipRace(track,{...defaults,training:mode==='training'},1);
+    assert.equal(race.pack.length,2);
+    assert.equal(race.patrols.length,1);
+    const patrol = race.patrol;
+    const acts = new Set();
+    for (let frame=0;frame<(mode==='training'?8:100)/STEP && !race.result;frame++) {
+      const p = race.player, guide = track.guideAt(p.s+p.speed*.72);
+      const desired = -p.x*.60-p.vx*.12-guide.curve*p.speed*p.speed*.033;
+      const steer = mode==='drive' && Math.abs(desired)>.27 ? Math.sign(desired) : 0;
+      stepChampionship(race,STEP,{steer,brake:mode==='hold'||mode==='training',drift:false,nitro:mode==='drive'&&guide.passing&&p.nitro>18});
+      acts.add(actAt(track,p.s).title);
+      assert.ok(patrol.s < Math.min(p.s,race.opponents[0].s));
+    }
+    assert.equal(race.result?.outcome,expected);
+    assert.equal(race.patrol,patrol);
+    assert.equal(race.patrolCount,1);
+    assert.equal(acts.size,mode==='hold'||mode==='training'?1:4);
+    if (mode==='idle'||mode==='drive') assert.equal(race.result.times.length,1);
+  }
+});

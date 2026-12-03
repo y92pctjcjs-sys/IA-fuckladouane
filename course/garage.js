@@ -21,7 +21,8 @@ if(renderer) {
   // A quiet ground halo and studio stripes give useful reflections without post-processing.
   const halo=new T.Mesh(new T.RingGeometry(2.85,2.86,96),new T.MeshBasicMaterial({color:'#7950a9',transparent:true,opacity:.6}));halo.rotation.x=-Math.PI/2;halo.position.y=.008;scene.add(halo);
   let storage;try{storage=localStorage;}catch{}const appearance=createAppearance(storage),cars=new Map();
-  const query=new URLSearchParams(location.search), backToChampionship=query.get('retour')==='championnat';
+  const query=new URLSearchParams(location.search), returnMode=query.get('retour');
+  const returnToClub=returnMode==='championnat'||returnMode==='duel';
   const championship=createChampionshipSave(storage);
   const requested=VEHICLE_SKINS.find(s=>s.id===query.get('skin'));
   let selected=requested||resolveSkin('fld',appearance.data.fld),kind=selected.kind;
@@ -42,8 +43,9 @@ if(renderer) {
     rims.setAttribute('aria-pressed',String(championship.data.rims));
     if(kind==='fld')setMasteryRims(cars.get(selected.id),championship.data.rims);
     const raceQuery=new URLSearchParams({car:saved.fld,patrol:saved.cop});
-    for(const a of document.querySelectorAll('.wordmark,.back,#unavailable a'))a.href=backToChampionship?'../championnat.html':'../course.html?'+raceQuery;
-    document.querySelector('.back').textContent=backToChampionship?'RETOUR AU CHAMPIONNAT ↗':'RETOUR À LA COURSE ↗';
+    for(const a of document.querySelectorAll('.wordmark,.back,#unavailable a'))a.href=returnToClub?'../championnat.html'+(returnMode==='duel'?'?mode=duel':''):'../course.html?'+raceQuery;
+    document.querySelector('.back').textContent=returnMode==='duel'?'RETOUR AU DUEL ↗':
+      returnToClub?'RETOUR AU CHAMPIONNAT ↗':'RETOUR À LA COURSE ↗';
   }
   function select(s){
     selected=s;kind=s.kind;

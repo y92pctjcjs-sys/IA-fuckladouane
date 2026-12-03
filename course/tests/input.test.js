@@ -25,7 +25,7 @@ test('analog thumb supports partial steering, independent action, off-pad releas
  function element(control){const events={},classes=new Set();return {dataset:{control},style:{setProperty(){}},classList:{add:n=>classes.add(n),remove:n=>classes.delete(n)},setPointerCapture(){},getBoundingClientRect(){return {left:10,width:144};},addEventListener:(n,f)=>events[n]=f,send(n,id,x=82){events[n]?.({pointerId:id,clientX:x,preventDefault(){}});}};}
  const pad=element('analog'),nitro=element('nitro');
  try{
-  const input=createInput({querySelectorAll:()=>[nitro],querySelector:()=>pad},()=>{},()=>({sensitivity:1}));
+  const input=createInput({querySelectorAll:()=>[nitro],querySelector:selector=>selector==='[data-steering-pad]' ? pad : null},()=>{},()=>({sensitivity:1}));
   pad.send('pointerdown',1,100);const partial=input.read().steer;assert.ok(partial>.1&&partial<.5);
   pad.send('pointermove',1,134);assert.equal(input.read().steer,1);
   nitro.send('pointerdown',2);assert.equal(input.read().nitro,true);pad.send('pointerdown',3,10);assert.equal(input.read().steer,1);
