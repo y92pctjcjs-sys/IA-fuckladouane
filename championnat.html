@@ -6,12 +6,15 @@
 <meta name="theme-color" content="#111220">
 <title>Championnat Swagistan — FLD®</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./course/championship/style.css">
-<script type="module" src="./course/championship/main.js"></script>
+<link rel="stylesheet" href="./course/championship/style.css?v=motor-club-1">
+<script type="module" src="./course/championship/main.js?v=motor-club-1"></script>
 </head>
 <body>
 <canvas id="world" aria-label="Circuit 3D nocturne" hidden></canvas>
-<div id="app"></div>
-<noscript>Activez JavaScript pour jouer. <a href="./index.html">Retour au hub</a></noscript>
+<img id="grid-preview" src="./course/championship/assets/circuit-89-grid.webp" alt="" width="960" height="540" fetchpriority="high">
+<div id="app"><p id="menu-loading" role="status">Ouverture du championnat…</p>
+  <a id="menu-arcade" href="./index.html?bureau=arcade#main">Ouvrir l’arcade 2D</a>
+</div>
+<noscript>Activez JavaScript pour jouer. <a href="./index.html">Retour au Bureau</a></noscript>
 </body>
 </html>

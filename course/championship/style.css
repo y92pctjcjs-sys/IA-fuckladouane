@@ -384,3 +384,46 @@ dialog output { min-width: 3ch; text-align: right; font: 11px/1 monospace; }
   .stages small { grid-column: 2; }
   .stages b { font-size: 13px; }
 }
+#grid-preview {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 55% 52%;
+  pointer-events: none;
+}
+body.racing #grid-preview { visibility: hidden; }
+#app { position: relative; }
+body:not(.racing) #app {
+  min-height: 100svh;
+  background: linear-gradient(90deg,#11111def 0%,#11111da6 43%,#11111d42 69%,#11111db8 100%);
+}
+#menu-loading, #menu-arcade { margin-left: var(--safe-left); }
+#menu-loading { margin-top: 0; padding-top: var(--safe-top); }
+#loadStatus:empty, #coach:empty { display: none; }
+#loadStatus { margin: 8px 0; color: var(--paper); }
+#error p { margin-bottom: 4px; }
+#error a { color: var(--paper); text-decoration: underline; }
+.bureau-link { display: inline-flex; align-items: center; }
+#paused .bureau-link { display: inline-flex; }
+#coach {
+  grid-column: 1/-1;
+  max-width: min(100%,32ch);
+  width: max-content;
+  margin: 0;
+  padding: 5px 8px;
+  background: #151526e8;
+  border-left: 2px solid #d3b5f0;
+  color: #fff3f9;
+  font: 730 12px/1.26 system-ui,sans-serif;
+}
+#notice { background: #151526ed; }
+.speed, .telemetry { background: #161628c9; padding: 5px; }
+@media (max-width: 700px) {
+  body:not(.racing) #app { background: linear-gradient(155deg,#11111de0 4%,#11111d91 44%,#11111de8 80%); }
+}
+@media (orientation: landscape) and (max-height: 475px) {
+  #hud { top: calc(var(--safe-top) + 52px); }
+  #coach { max-width: 31ch; }
+}

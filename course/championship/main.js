@@ -17,14 +17,26 @@ const ui = mountUI(document.querySelector('#app'));
 const audio = createAudio(togglePauseOnInterruption);
 const input = createInput(ui.controls,togglePause,() => ({sensitivity:save.data.settings.sensitivity}));
 let index = 0, variant = '', loadedCourse = '', scene, track, race, previousState, frame;
-let loading = false, startedAt = 0, debt = 0, lastHUD = -1, completed, posterSaved, initialVariants;
+let contextLost = false, loading = false, startedAt = 0, debt = 0, lastHUD = -1, completed, posterSaved, initialVariants;
 const aria = (el,key,value) => el.setAttribute(key,String(value));
+const rendererModule = () => import('./render.js');
+const prepared = new Map();
+
+function prepareCourse(i) {
+  if (!prepared.has(i)) {
+    const assets = Promise.all([stages[i].load(),rendererModule()]);
+    prepared.set(i,assets);
+    assets.catch(() => prepared.delete(i));
+  }
+  return prepared.get(i);
+}
 
 function select(next, layout = '') {
   if (loading || !variantOpen(next,layout,save.data)) return;
   index = next;
   variant = layout;
   paintMenu(ui,index,save.data,variant);
+  void prepareCourse(index);
 }
 
 function disposeScene() {
@@ -57,6 +69,7 @@ function showMenu(keepError = false) {
   document.body.classList.remove('racing');
   paintMenu(ui,index,save.data,variant);
   ui.title.focus({preventScroll:true});
+  window.scrollTo(0,0);
 }
 
 function audioUpdate() {
@@ -69,10 +82,12 @@ function audioUpdate() {
 }
 
 async function startRace() {
-  if (loading) return;
+  if (loading || contextLost) return;
   loading = true;
   ui.error.hidden = true;
-  ui.start.disabled = true;
+  ui.start.disabled = ui.replay.disabled = true;
+  ui.loadStatus.textContent = 'Chargement du circuit…';
+  ui.menu.setAttribute('aria-busy','true');
   const startLabel = ui.start.firstChild;
   const startText = startLabel.nodeValue;
   startLabel.nodeValue = 'Chargement ';
@@ -82,11 +97,12 @@ async function startRace() {
     const course = index + '/' + variant;
     if (loadedCourse !== course) {
       disposeScene();
-      const [{default:config},{createScene}] = await Promise.all([stages[index].load(),import('./render.js')]);
+      const [{default:config},{createScene}] = await prepareCourse(index);
       const layout = variants[index].find(v => v.id === variant);
       track = buildTrack(configureVariant(config,layout));
       scene = createScene(canvas,track,appearance);
       await scene.ready;
+      if (contextLost || !scene) throw Error('Contexte WebGL interrompu');
       loadedCourse = course;
     }
     const data = save.data;
@@ -96,6 +112,7 @@ async function startRace() {
     race.posterSeen = posterSaved = data.posters[index];
     initialVariants = variants[index].filter(v => variantOpen(index,v.id,data)).map(v => v.id);
     completed = null;
+    window.scrollTo(0,0);
     document.body.classList.add('racing');
     canvas.hidden = false;
     canvas.dataset.graphics = settings.graphics;
@@ -108,6 +125,7 @@ async function startRace() {
     resetFrame();
     paintRace(ui,race,livePlace(race));
     aria(ui.pause,'aria-label','Mettre en pause');
+    if (!matchMedia('(pointer: coarse)').matches) ui.pause.focus({preventScroll:true});
     audio.reset();
     void audio.resume();
     if (document.hidden) togglePause();
@@ -116,12 +134,17 @@ async function startRace() {
     console.error(error);
     disposeScene();
     showMenu(true);
-    ui.error.textContent = 'Le moteur 3D n’a pas démarré. Vérifiez que le navigateur autorise WebGL, puis réessayez.';
     ui.error.hidden = false;
+    ui.errorMessage.textContent = 'Le moteur 3D n’a pas démarré. Réessayez ou ouvrez l’arcade.';
+    startLabel.nodeValue = 'Réessayer ';
+    return;
   } finally {
     loading = false;
-    startLabel.nodeValue = startText;
-    ui.start.disabled = false;
+    ui.menu.removeAttribute('aria-busy');
+    ui.loadStatus.textContent = '';
+    if (ui.error.hidden) startLabel.nodeValue = startText === 'Réessayer ' ? 'Prendre le départ ' : startText;
+    ui.start.disabled = contextLost;
+    ui.replay.disabled = false;
   }
 }
 
@@ -200,7 +223,7 @@ function togglePause() {
 }
 
 function togglePauseOnInterruption() {
-  if (race?.state === 'RACE' || race?.state === 'COUNTDOWN') togglePause();
+  if (['COUNTDOWN','RACE','ARRIVAL'].includes(race?.state)) togglePause();
 }
 
 for (const [i,button] of ui.stageButtons.entries()) button.onclick = () => select(i);
@@ -262,10 +285,18 @@ window.addEventListener('resize',() => {
 });
 canvas.addEventListener('webglcontextlost',event => {
   event.preventDefault();
+  contextLost = true;
+  disposeScene();
   showMenu(true);
-  ui.error.textContent = 'Le contexte 3D a été interrompu. Relancez la course après sa récupération.';
   ui.error.hidden = false;
+  ui.errorMessage.textContent = 'Le navigateur récupère le moteur 3D.';
+  ui.start.disabled = true;
 });
-canvas.addEventListener('webglcontextrestored',disposeScene);
+canvas.addEventListener('webglcontextrestored',() => {
+  contextLost = false;
+  ui.start.disabled = loading;
+  ui.errorMessage.textContent = 'Le moteur 3D est disponible. Relancez la course.';
+});
+void prepareCourse(0);
 paintMenu(ui,index,save.data,variant);
 applySettings();

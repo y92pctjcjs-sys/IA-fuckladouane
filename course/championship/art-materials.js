@@ -38,10 +38,10 @@ function asphaltTextures(own) {
   return {map:texture(colors,true), roughnessMap:texture(rough,false)};
 }
 
-export function raceAsphalt(own,wet) {
+export function raceAsphalt(own,wet,damp = false) {
   return own(new T.MeshStandardMaterial({...asphaltTextures(own),
-    color:wet ? '#8e9ba8' : '#a6a7ad', roughness:wet ? .71 : 1,
-    metalness:wet ? .21 : .06, envMapIntensity:wet ? .40 : .25, side:T.DoubleSide}));
+    color:wet ? '#8e9ba8' : '#a6a7ad', roughness:wet ? .71 : damp ? .82 : 1,
+    metalness:wet ? .21 : damp ? .13 : .06, envMapIntensity:wet ? .40 : damp ? .33 : .25, side:T.DoubleSide}));
 }
 
 export function wetReflection(own) {

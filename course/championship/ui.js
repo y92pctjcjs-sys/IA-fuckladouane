@@ -1,6 +1,7 @@
 import {stages} from './catalog.js';
 import {variantHint, variantOpen, variants} from './variants.js';
 import {skillLevels} from './pilots.js';
+import {separation} from './track.js';
 
 export const clockText = seconds => {
   const centis = Math.floor(Math.max(0,seconds)*100);
@@ -13,7 +14,7 @@ const option = (id, label) => '<option value="' + id + '">' + label + '</option>
 export function mountUI(root) {
   root.innerHTML = `
     <header class="top">
-      <a class="wordmark" href="./index.html" aria-label="Retour au hub FLD">fld<sup>®</sup></a>
+      <a class="wordmark" href="./index.html" aria-label="Retour au Bureau FLD">fld<sup>®</sup></a>
       <nav aria-label="Commandes de course">
         <button id="sound" type="button" aria-pressed="false">SON OFF</button>
         <button id="settings" type="button">RÉGLAGES</button>
@@ -27,7 +28,8 @@ export function mountUI(root) {
           <div class="selection"><h2 id="trackTitle"></h2><p id="trackCue"></p></div>
           <button class="primary" id="start" type="button">Prendre le départ <span aria-hidden="true">↗︎</span></button>
           <p id="setup"></p>
-          <p id="error" role="status" hidden></p>
+          <p id="loadStatus" role="status"></p>
+          <div id="error" hidden><p id="errorMessage" role="status"></p><a href="./index.html?bureau=arcade#main">Ouvrir l’arcade 2D</a></div>
         </div>
         <div class="pit-route">
           <div class="stages" aria-label="Circuits">
@@ -50,7 +52,7 @@ export function mountUI(root) {
         <div class="chips">
           <span id="wake" hidden>SILLAGE</span><span id="patrol" hidden></span><span id="penalty" hidden></span>
         </div>
-        <p id="notice" role="status"></p>
+        <p id="notice" role="status"></p><p id="coach"></p>
       </section>
       <p class="countdown" id="countdown" aria-live="polite" hidden></p>
       <p class="arrival" id="arrival" hidden>Frontière franchie</p>
@@ -58,6 +60,7 @@ export function mountUI(root) {
         <h2>En pause</h2>
         <button class="primary" id="resume" type="button">Reprendre <span aria-hidden="true">↗︎</span></button>
         <button class="secondary" id="leave" type="button">Retour au championnat</button>
+        <a class="secondary bureau-link" href="./index.html">Retour au Bureau</a>
       </section>
       <section id="results" class="overlay-panel results" tabindex="-1" aria-labelledby="finishTitle" hidden>
         <div class="result-title"><strong id="finishPlace"></strong><div><h2 id="finishTitle"></h2><p id="finishTown"></p></div></div>
@@ -69,6 +72,7 @@ export function mountUI(root) {
           <button class="secondary" id="tryVariant" type="button" hidden>Essayer la variante</button>
           <button class="secondary" id="replay" type="button">Rejouer</button>
           <button class="secondary" id="back" type="button">Championnat</button>
+          <a class="secondary bureau-link" href="./index.html">Retour au Bureau</a>
         </div>
         <details><summary>Repères de freinage et contacts</summary><div id="report"></div></details>
       </section>
@@ -148,6 +152,26 @@ export function paintSettings(ui, data, stats) {
   if (stats) ui.renderStats.textContent = stats.width + ' × ' + stats.height + ' px 3D' + (stats.fps ? ' · ' + Math.round(stats.fps) + ' i/s mesurées' : '');
 }
 
+
+function drivingCue(race) {
+  if (race.state !== 'RACE' || race.lap !== 1) return '';
+  const {player, track} = race;
+  if (race.time < 5) return 'Accélération automatique · Direction à gauche · Frein à droite';
+  const bend = track.bends.find(({entry,exit}) =>
+    separation(entry,player.s,track.length) < 105 && separation(exit,player.s,track.length) > -50);
+  if (!bend) return player.draft > .22 ? 'Sillage · Sortez avant la portière' : '';
+  const entry = separation(bend.entry,player.s,track.length);
+  const exit = separation(bend.exit,player.s,track.length);
+  const pace = track.guideAt(player.s).pace;
+  if (entry > 0) return player.braking ? 'Freinage en ligne' : entry <= 54 ? 'Freinez en ligne' : 'Repère 100 m · Préparez le freinage';
+  if (exit <= 30 && Math.abs(player.steer) < .20 && !player.braking) return 'Voiture droite · Nitro en sortie';
+  if (exit <= 30) return 'Redressez la voiture en sortie';
+  if (player.speed > pace + 5 && Math.abs(player.steer) > .3) return 'Sous-virage · Ralentissez';
+  if (player.drift > .25) return 'Drift · Relâchez avant de redresser';
+  if (player.speed > 19 && player.speed <= pace && Math.abs(player.steer) > .21) return 'Virage serré · Drift si la voie est libre';
+  return '';
+}
+
 export function paintRace(ui, race, place) {
   ui.place.textContent = 'P' + place + ' / 10';
   ui.lap.textContent = 'TOUR ' + race.lap + ' / ' + race.settings.laps;
@@ -161,10 +185,14 @@ export function paintRace(ui, race, place) {
   ui.patrol.hidden = !race.patrol;
   if (race.patrol) {
     const gap = Math.max(0,Math.round(race.player.s - race.patrol.s));
-    ui.patrol.textContent = '↓ DOUANE ' + gap + ' M';
+    const offset = race.patrol.x - race.player.x;
+    const side = Math.abs(offset) < 1.5 ? 'DERRIÈRE' : offset < 0 ? 'GAUCHE' : 'DROITE';
+    ui.patrol.textContent = 'DOUANE · ' + side + ' · ' + gap + ' M';
   }
   const notice = race.time < race.noticeUntil ? race.notice : '';
   if (ui.notice.textContent !== notice) ui.notice.textContent = notice;
+  const cue = notice ? '' : drivingCue(race);
+  if (ui.coach.textContent !== cue) ui.coach.textContent = cue;
   ui.countdown.hidden = race.state !== 'COUNTDOWN';
   if (!ui.countdown.hidden) {
     const number = String(Math.max(1,Math.ceil(race.countdown)));

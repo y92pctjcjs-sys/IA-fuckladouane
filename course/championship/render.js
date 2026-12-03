@@ -15,6 +15,8 @@ export function createScene(canvas, track, appearance) {
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const {weather} = track;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const circuit = track.kind === 'circuit';
   renderer.toneMappingExposure = weather.blackout ? .87 : 1.17;
   const scene = new T.Scene();
   const fogDensity = weather.fogDensity ?? (weather.wet ? .0077 : .0047);
@@ -221,24 +223,26 @@ export function createScene(canvas, track, appearance) {
   const gantries = track.structures.map(([node]) => track.nodes[node]);
   function draw(race, dt) {
     resize(quality.update(dt,race.state === 'RACE'));
+    const reduced = reducedMotion.matches;
     const p = race.player, finish = cityShot && (race.state === 'ARRIVAL' || race.cinematic > 0);
-    const reveal = finish ? T.MathUtils.smoothstep(race.cinematic,.50,2.38) : 0;
-    const chaseFov = (portrait ? 65 : 56) + clamp((p.speed-32)/7,0,6);
+    const reveal = finish && reduced ? 1 : finish ? T.MathUtils.smoothstep(race.cinematic,.50,2.38) : 0;
+    const chaseFov = (portrait ? 65 : 56) + (reduced ? 0 : clamp((p.speed-32)/7,0,6));
     const fov = T.MathUtils.lerp(chaseFov,portrait ? 55 : 48,reveal);
     if (Math.abs(camera.fov-fov) > .3 || reveal === 1) {
       camera.fov += (fov-camera.fov)*Math.min(1,.22+dt);
       camera.updateProjectionMatrix();
     }
     const cameraSide = p.x * .50;
-    const back = (portrait ? 13.7 : 12.7) + p.speed * .064;
+    const back = (circuit ? (portrait ? 10.8 : 9.5) : (portrait ? 13.7 : 12.7))
+      + (reduced ? 1.8 : p.speed * .056);
     const cameraS = p.s-back;
     const rear = track.sample(cameraS,cameraSide);
-    const ahead = track.sample(p.s+(portrait ? 43 : 48),p.x*.5);
+    const ahead = track.sample(p.s+(portrait ? 34 : 40),p.x*.5);
     const inside = track.inside(cameraS+31) || track.inside(cameraS-12);
     const gateDistance = Math.min(...gantries.map(s => Math.abs(separation(s,cameraS,track.length))));
     const clearance = inside ? 0 : T.MathUtils.smoothstep(gateDistance,12,52);
     const raised = portrait ? 7.4 : 6.2;
-    const height = T.MathUtils.lerp(4.65,raised,clearance);
+    const height = circuit ? T.MathUtils.lerp(3.35,portrait ? 5.3 : 4.65,clearance) : T.MathUtils.lerp(4.65,raised,clearance);
     target.set(rear.x,rear.y+height,rear.z);
     if (finish) target.lerp(cityShot.eye,reveal);
     const alpha = centered ? 1 - Math.exp(-Math.max(.011,dt)*12) : 1;
@@ -250,7 +254,7 @@ export function createScene(canvas, track, appearance) {
     centered = true;
     sky.position.copy(camera.position);
     scene.fog.density = T.MathUtils.lerp(fogDensity,Math.min(fogDensity,.0053),reveal);
-    course.update(reveal > .5 ? 0 : p.s,mode === 'pixel');
+    course.update(reveal > .5 ? 0 : p.s,mode === 'pixel',race.time,reduced);
 
     for (const car of race.pack) {
       const gap = separation(car.s,p.s,track.length);
@@ -299,7 +303,7 @@ export function createScene(canvas, track, appearance) {
       mesh.position.set(at.x,at.y+.04,at.z);
       mesh.rotation.set(-at.pitch,at.angle,0,'YXZ');
       setVehicleDetail(mesh,mode === 'pixel' || distance > 29);
-      mesh.userData.blue.visible = Math.floor(race.time*9)%2 === 0;
+      mesh.userData.blue.visible = reduced || Math.floor(race.time*9)%2 === 0;
       mesh.userData.red.visible = !mesh.userData.blue.visible;
     });
     beacon.visible = !finish && race.pressure > 30;
@@ -310,7 +314,7 @@ export function createScene(canvas, track, appearance) {
       beacon.material.opacity = race.pressure/210*(.60+.40*Math.sin(race.time*23)**2);
     }
     if (rain) {
-      const count = mode === 'pixel' ? Math.min(Math.round(62*weather.rain),rain.drops.length) : rain.drops.length;
+      const count = mode === 'pixel' || reduced ? Math.min(Math.round(62*weather.rain),rain.drops.length) : rain.drops.length;
       const origin = track.sample(p.s+20,p.x);
       for (let i=0;i<count;i++) {
         const {x,y,z,size} = rain.drops[i];
@@ -323,8 +327,8 @@ export function createScene(canvas, track, appearance) {
       rain.streaks.geometry.attributes.position.needsUpdate = true;
     }
     if (fireworks) {
-      fireworks.particles.visible = finish;
-      if (finish) {
+      fireworks.particles.visible = finish && !reduced;
+      if (finish && !reduced) {
         fireworks.sparks.forEach(({p,y,delay,speed,a,vertical},i) => {
           const t = race.cinematic-delay;
           const radius = Math.max(0,t)*speed;

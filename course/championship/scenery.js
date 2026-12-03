@@ -25,7 +25,8 @@ export function buildScenery(scene, track, own) {
   const paint = new Map(Object.entries(palette).map(([name, color]) => [name, own(lights.has(name)
     ? new T.MeshBasicMaterial({color,toneMapped:false})
     : new T.MeshLambertMaterial({color,side:T.DoubleSide}))]));
-  const asphalt = raceAsphalt(own,wet);
+  const damp = wet || kind === 'circuit';
+  const asphalt = raceAsphalt(own,wet,kind === 'circuit');
   const steel = industrialMaterial('steel');
   const glass = own(new T.MeshStandardMaterial({color:'#3e6474', roughness:.32, metalness:.26,
     emissive:'#344d63',emissiveIntensity:.30}));
@@ -37,15 +38,35 @@ export function buildScenery(scene, track, own) {
   const plane = own(new T.PlaneGeometry(1,1));
   const glow = own(new T.MeshBasicMaterial({map:softTexture('glow'),color:track.accent,transparent:true,
     opacity:wet ? .29 : blackout ? .13 : .26,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
-  const reflectionMap = wet ? wetReflection(own) : null;
-  const reflections = new Map(wet ? [['cyan','#a5d7fb',.64],['amber','#ffe0a3',.64],['red','#ff3854',.89]]
-    .map(([name,color,opacity]) => [name,own(new T.MeshBasicMaterial({map:reflectionMap,color,opacity,
+  const reflectionMap = damp ? wetReflection(own) : null;
+  const reflections = new Map(damp ? [['cyan','#a5d7fb',.64],['amber','#ffe0a3',.64],['red','#ff3854',.89]]
+    .map(([name,color,opacity]) => [name,own(new T.MeshBasicMaterial({map:reflectionMap,color,opacity:wet ? opacity : opacity*.47,
       transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))]) : []);
   const lampHalo = own(new T.MeshBasicMaterial({map:softTexture('glow'),color:wet ? '#bce6ff' : '#ffe4ba',
     transparent:true,opacity:.61,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
   const roofMaterial = concrete.clone();
   roofMaterial.side = T.DoubleSide;
   own(roofMaterial);
+
+  let fence;
+  if (kind === 'circuit') {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const c = canvas.getContext('2d');
+    c.strokeStyle = '#b0b0c6';
+    c.lineWidth = 2.8;
+    c.beginPath();
+    for (let x=-64;x<=128;x+=16) {
+      c.moveTo(x,0);
+      c.lineTo(x+64,64);
+      c.moveTo(x,0);
+      c.lineTo(x-64,64);
+    }
+    c.stroke();
+    fence = own(new T.MeshBasicMaterial({map:own(new T.CanvasTexture(canvas)),color:'#818198',
+      alphaTest:.39,side:T.DoubleSide}));
+  }
+
 
   function batch(group) {
     const byMaterial = new Map();
@@ -63,6 +84,7 @@ export function buildScenery(scene, track, own) {
       building:(material,s,x,y,w,h,d,yaw) => add(box,paint.get(material) ?? material,s,x,y,w,h,d,yaw,false,0,true),
       tree:(...args) => add(pine,branches,...args),
       rock:(...args) => add(rock,paint.get('stone'),...args),
+      fencing:(s,x,y,length,height) => add(plane,fence,s,x,y,length,height,1,Math.PI/2),
       halo:(s,x,y,diameter) => add(plane,lampHalo,s,x,y,diameter,diameter,1,Math.PI),
       beam(color,s,[x1,y1],[x2,y2],thickness,depth) {
         const height = Math.hypot(x2-x1,y2-y1);
@@ -175,6 +197,10 @@ export function buildScenery(scene, track, own) {
       ribbon(group,from,Math.min(to,148),-width-3.1,-width-2.7,-.035,-.035,paint.get('concrete'));
       for (let s=13+Math.max(0,Math.ceil((from-13)/10))*10;s<Math.min(to,146);s+=10) {
         pitLane(props,detail,s,width,concrete,steel,lamps);
+        const edge = width+1.23;
+        props.block('metal',s-5,edge,1.81,.11,1.82,.13);
+        props.block('metal',s,edge,2.54,.12,.08,9.98);
+        props.fencing(s,edge,1.79,9.98,1.5);
       }
     }
     for (const side of [-1,1]) {
@@ -312,11 +338,25 @@ export function buildScenery(scene, track, own) {
     for (const side of [-1,1]) props.block('white',s+1.65,x+side*1.11,.031,.10,.022,3.4);
   }
 
+  let pitWindows;
   if (kind === 'circuit') {
+    const windows = 13;
+    const material = own(new T.MeshBasicMaterial({toneMapped:false}));
+    pitWindows = own(new T.InstancedMesh(box,material,windows));
+    for (let i=0;i<windows;i++) {
+      const p = track.sample(13+i*10,-width-4);
+      position.set(p.x,p.y+5.33,p.z);
+      q.setFromEuler(euler.set(0,p.angle,0));
+      scale.set(.11,.40,7.92);
+      pitWindows.setMatrixAt(i,matrix.compose(position,q,scale));
+      pitWindows.setColorAt(i,new T.Color('#302938'));
+    }
+    pitWindows.computeBoundingSphere();
+    world.add(pitWindows);
     for (const s of [20,85,156,...track.bends.map(bend => bend.brake100+34)]) {
       floodlight(props,s,width+6,wet ? lamps : 'cream');
-      if (wet) props.reflection(lamps,s-4,width-2.3,4.2,29);
-      else props.pool(s,1.9,width*1.55,28);
+      props.reflection(lamps,s-4,width-2.3,3.8,24);
+      if (!wet) props.pool(s,1.9,width*1.4,22);
     }
     const x = width+5.25;
     props.block(concrete,18,x,3.45,7.6,6.2,1.65);
@@ -412,7 +452,21 @@ export function buildScenery(scene, track, own) {
   base.position.y = kind === 'city' ? -37 : -10;
   scene.add(base);
 
-  return {ready:Promise.all(assets), update(s, pixels) {
+  const darkWindow = new T.Color('#302938'), brightWindow = new T.Color(wet ? '#badfff' : '#f7cb8d');
+  const windowTint = new T.Color();
+  return {ready:Promise.all(assets), update(s, pixels, time, reduced) {
+    if (pitWindows) {
+      pitWindows.visible = Math.abs(separation(70,s,track.length)) < 225;
+      if (pitWindows.visible) {
+        for (let i=0;i<pitWindows.count;i++) {
+          const passed = separation(s,13+i*10,track.length);
+          const glow = reduced || time === 0 ? (i%4 === 1 ? .75 : 0)
+            : T.MathUtils.smoothstep(passed,-13,4)*(1-T.MathUtils.smoothstep(passed,34,81));
+          pitWindows.setColorAt(i,windowTint.copy(darkWindow).lerp(brightWindow,.07+.93*glow));
+        }
+        pitWindows.instanceColor.needsUpdate = true;
+      }
+    }
     const view = weather.view ?? (pixels ? 360 : 460);
     if (posterGroup) posterGroup.visible = Math.abs(separation(poster.s,s,track.length)) < 115;
     for (const {s:at,islandDetail} of customs) {
