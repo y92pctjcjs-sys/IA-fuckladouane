@@ -430,4 +430,4 @@ for (let y = 100; y < 287; y += 13) {
 $("serialLabel").textContent = currentSerial;
 refreshRecords();
 refreshArchives();
-showView("scan", false);
+showView(new URLSearchParams(location.search).get("bureau") === "arcade" ? "arcade" : "scan", false);

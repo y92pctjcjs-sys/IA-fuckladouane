@@ -1,6 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {createVehicle} from './models.js?v=fld-route-003';
 import {VEHICLE_SKINS,skinsFor,resolveSkin,createAppearance} from './vehicle-skins.js?v=fld-route-003';
+import {setMasteryRims} from './mastery-rims.js?v=motor-club-3';
+import {createChampionshipSave} from './championship/save.js';
 import {studioEnvironment} from './vehicle-studio.js?v=fld-route-003';
 const $=id=>document.getElementById(id),canvas=$('garage');
 let renderer;
@@ -19,7 +21,9 @@ if(renderer) {
   // A quiet ground halo and studio stripes give useful reflections without post-processing.
   const halo=new T.Mesh(new T.RingGeometry(2.85,2.86,96),new T.MeshBasicMaterial({color:'#7950a9',transparent:true,opacity:.6}));halo.rotation.x=-Math.PI/2;halo.position.y=.008;scene.add(halo);
   let storage;try{storage=localStorage;}catch{}const appearance=createAppearance(storage),cars=new Map();
-  const requested=VEHICLE_SKINS.find(s=>s.id===new URLSearchParams(location.search).get('skin'));
+  const query=new URLSearchParams(location.search), backToChampionship=query.get('retour')==='championnat';
+  const championship=createChampionshipSave(storage);
+  const requested=VEHICLE_SKINS.find(s=>s.id===query.get('skin'));
   let selected=requested||resolveSkin('fld',appearance.data.fld),kind=selected.kind;
   let angle=.68,pitch=.23,distance=7.9,goalAngle=angle,goalPitch=pitch,goalDistance=distance;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -33,7 +37,13 @@ if(renderer) {
     $('equip').textContent=active?'ÉQUIPÉ EN COURSE ✓':kind==='cop'?'ÉQUIPER LA PATROUILLE':'ÉQUIPER CE STYLE';
     $('equip').disabled=active;$('mixed').hidden=kind!=='cop';$('mixed').setAttribute('aria-pressed',String(saved.cop==='mixed'));
     $('skinStatus').textContent=kind==='cop'&&saved.cop==='mixed'?'Patrouille tirée au sort au départ. Deux douanes restent banalisées.':active?'Ce style sera utilisé à votre prochaine course.':'La prévisualisation est prête. Équipez ce style pour courir.';
-    const query=new URLSearchParams({car:saved.fld,patrol:saved.cop});for(const a of document.querySelectorAll('a[href^="../course.html"]'))a.href='../course.html?'+query;
+    const rims=$('masteryRims');
+    rims.hidden=kind!=='fld'||!championship.data.mastery;
+    rims.setAttribute('aria-pressed',String(championship.data.rims));
+    if(kind==='fld')setMasteryRims(cars.get(selected.id),championship.data.rims);
+    const raceQuery=new URLSearchParams({car:saved.fld,patrol:saved.cop});
+    for(const a of document.querySelectorAll('.wordmark,.back,#unavailable a'))a.href=backToChampionship?'../championnat.html':'../course.html?'+raceQuery;
+    document.querySelector('.back').textContent=backToChampionship?'RETOUR AU CHAMPIONNAT ↗':'RETOUR À LA COURSE ↗';
   }
   function select(s){
     selected=s;kind=s.kind;
@@ -47,11 +57,12 @@ if(renderer) {
     document.documentElement.style.setProperty('--acid',s.color);
     $('model').innerHTML=(kind==='fld'?'89':'D-89')+'<br>'+s.name;$('role').textContent=s.role;$('copy').textContent=s.copy;
     $('length').innerHTML=(kind==='fld'?'4,13':'4,17')+' <small>M</small>';$('detailNumber').textContent=s.number+' / 06';$('detailText').textContent=s.detail;
-    history.replaceState(null,'',location.pathname+'?skin='+s.id);savedStatus();
+    query.set('skin',s.id);history.replaceState(null,'',location.pathname+'?'+query);savedStatus();
   }
   for(const button of document.querySelectorAll('[data-kind]'))button.addEventListener('click',()=>select(resolveSkin(button.dataset.kind,appearance.data[button.dataset.kind])));
   $('equip').addEventListener('click',()=>{appearance.update({[kind]:selected.id});savedStatus();});
   $('mixed').addEventListener('click',()=>{appearance.update({cop:'mixed'});savedStatus();});
+  $('masteryRims').addEventListener('click',()=>{championship.equipRims(!championship.data.rims);savedStatus();});
   select(selected);
   function stopRotation(){rotating=false;$('rotate').setAttribute('aria-pressed','false');}
   for(const button of document.querySelectorAll('[data-view]'))button.addEventListener('click',()=>{
