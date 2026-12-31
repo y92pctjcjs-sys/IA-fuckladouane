@@ -18,7 +18,7 @@ export function createScoreCard(result,makeCanvas=()=>document.createElement('ca
   const text=(value,x,y,size,color='#eee7f8',font='monospace')=>{c.fillStyle=color;c.font=`900 ${size}px ${font}`;c.fillText(value,x,y,940);};
   text('fld®',76,155,106,green,'Arial');text('SWAGISTAN MOTOR CLUB',78,195,22,purple);
   c.fillStyle=green;c.fillRect(77,226,926,2);
-  text(RULESET,78,271,23,green);text(`${LENGTH/1000} KM / CINQ ÉTAPES / UNE ORIGINE`,78,311,19,purple);
+  text(result.rules==="transit-1"?"TRANSIT 01 · "+result.model.toUpperCase()+" · B"+result.level:RULESET,78,271,23,green);text(`${LENGTH/1000} KM / CINQ ÉTAPES / UNE ORIGINE`,78,311,19,purple);
   text(result.won?'MADE IN':'INTERCEPTÉ.',73,415,85,'#eee7f8','Arial');
   if(result.won)text('SWAGISTAN.',73,505,85,'#eee7f8','Arial');
   c.fillStyle='#1e1930';c.fillRect(77,548,926,152);

@@ -20,7 +20,7 @@ export function createPursuers(seed) {
   }));
 }
 export function moveCivilian(r,car,dt){
-  const cruise=car.civilSpeed??car.cruiseSpeed;
+  const cruise=(car.civilSpeed??car.cruiseSpeed)*(1-.11*(r.weather?.wetness??0));
   const row=BLOCKADES.find(b=>b.s>car.s-8&&b.s-car.s<150);
   let desiredSpeed=cruise,wantedX=car.x;
   if(row){
@@ -84,7 +84,7 @@ export function updatePursuit(r,dt,warning,hit,overlaps) {
     if(Math.abs(gap)<22)close++;
     if(Math.abs(gap)<65)c.engaged=true;
     if(c.engaged&&!c.escaped&&gap>110) {c.escaped=true;r.escapes++;}
-    if(overlaps(r,c)&&hit(r,8,Math.sign(r.x-c.x||c.side)*3,'vehicle')) {
+    if(overlaps(r,c)&&hit(r,8,Math.sign(r.x-c.x||c.side)*3,'vehicle',c.speed)) {
       c.recover=4.8;c.speed=Math.max(0,c.speed-7);
     }
     // An escaped unmarked car can return later as traffic, always beyond both render limits.

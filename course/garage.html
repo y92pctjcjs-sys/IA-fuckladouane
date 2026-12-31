@@ -1,25 +1,112 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0b12"><meta name="description" content="Six livrées 3D pour les voitures FLD et DOUANE : originales, angélique, cursed, démoniaque et épave.">
-<title>FLD® — GARAGE / SWAGISTAN MOTOR CLUB</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="./garage.css?v=fld-route-003"><script type="module" src="./garage.js?v=motor-club-3"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#09090b">
+  <meta name="description" content="Garage de la poursuite du Swagistan. Trois voitures, six livrées historiques et un atelier de préparation.">
+  <title>FLD® — GARAGE / SWAGISTAN MOTOR CLUB</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./garage.css?v=transit-1">
+  <script type="module" src="./garage.js?v=transit-1"></script>
 </head>
 <body>
-<canvas id="garage" tabindex="0" aria-label="Voiture 3D. Glissez pour tourner, pincez pour zoomer. Au clavier, utilisez les flèches et les touches plus ou moins."></canvas>
-<header><a class="wordmark" href="../course.html">fld<sup>®</sup><span>SWAGISTAN<br>MOTOR CLUB</span></a><a class="back" href="../course.html">RETOUR À LA COURSE ↗</a></header>
-<main>
-<div class="edition">ATELIER 89 / SÉRIE 002 <span>6 LIVRÉES</span></div>
-<nav class="selector" aria-label="Choisir le véhicule"><button data-kind="fld" aria-pressed="true"><span>01</span> fld® / NIGHTRUNNER</button><button data-kind="cop" aria-pressed="false"><span>02</span> DOUANE / INTERCEPTION</button></nav>
-<div id="skins" class="skin-options" role="group" aria-label="Choisir une livrée"></div>
-<section class="description" aria-live="polite"><p class="kicker" id="role">ORIGINE NON DÉCLARÉE</p><h1 id="model">89<br>NIGHTRUNNER<span>fld®</span></h1><p id="copy">Un coupé en fuite. Carrosserie prune, ailes larges, jantes polies, livrée acide. Direction : le Swagistan.</p><dl><div><dt>LONGUEUR</dt><dd id="length">4,15 <small>M</small></dd></div><div><dt>LARGEUR</dt><dd>2,08 <small>M</small></dd></div><div><dt>EMPATTEMENT</dt><dd>2,52 <small>M</small></dd></div></dl></section>
-<div class="equip"><button id="equip">ÉQUIPER CE STYLE</button><button id="mixed" hidden>PATROUILLE ALÉATOIRE</button><button id="masteryRims" aria-pressed="false" hidden>JANTES CIRCUIT 89</button><p id="skinStatus" aria-live="polite">Choisissez une livrée pour la course.</p></div>
-<div class="detail"><b id="detailNumber">01 / 06</b><span id="detailText">TRIBAL FLD® / CARROSSERIE SCULPTÉE</span></div>
-<section class="toolbar" aria-label="Réglages de la vue"><div class="views" aria-label="Angle de vue"><button data-view="front" aria-pressed="true">¾ AVANT</button><button data-view="rear" aria-pressed="false">¾ ARRIÈRE</button><button data-view="side" aria-pressed="false">PROFIL</button></div><div class="toggles"><button id="inspect" aria-pressed="false">VOIR EN GRAND</button><button id="lighting" aria-pressed="false">VUE DE NUIT</button><button id="rotate" aria-pressed="true">ROTATION 360°</button></div></section>
-<p class="gesture">GLISSER POUR TOURNER <span>·</span> PINCER POUR ZOOMER</p>
-</main>
-<aside id="unavailable" hidden><h2>LE GARAGE EST FERMÉ.</h2><p>La vue 3D demande WebGL. Le protocole FLD reste accessible.</p><a href="../course.html">RETOUR À LA COURSE ↗</a></aside>
-<footer><span>RÉPUBLIQUE DU SWAGISTAN</span><span>RIEN À DÉCLARER. TOUT À MONTRER.</span><a href="./credits.html">RÉFÉRENCES ↗</a></footer>
+  <header>
+    <a class="wordmark" href="../course.html">fld<sup>®</sup><span>SWAGISTAN<br>MOTOR CLUB</span></a>
+    <div class="funds"><small id="saveMode">LOCAL</small><strong id="balance"></strong></div>
+    <a class="back" href="../course.html">COURSE →</a>
+  </header>
+  <main>
+    <section class="studio" aria-label="Studio 3D">
+      <div class="stage">
+        <canvas id="garage" tabindex="0" aria-label="Voiture 3D. Glissez pour tourner, pincez pour zoomer. Au clavier, utilisez les flèches et les touches plus ou moins."></canvas>
+        <div class="caption"><span id="role"></span><b id="edition"></b></div>
+      </div>
+      <div class="toolbar" role="group" aria-label="Réglages de la vue">
+        <button data-view="front" aria-pressed="false">AVANT</button>
+        <button data-view="side" aria-pressed="false">PROFIL</button>
+        <button data-view="rear" aria-pressed="false">ARRIÈRE</button>
+        <button id="rotate" aria-pressed="true" aria-label="Rotation automatique">360°</button>
+        <button id="lighting" aria-pressed="false" aria-label="Éclairage de nuit">NUIT</button>
+        <button id="inspect" aria-pressed="false">ZOOM</button>
+        <button id="photo" aria-haspopup="dialog">PHOTO</button>
+      </div>
+    </section>
+    <section class="sheet" aria-label="Atelier de la poursuite">
+      <nav class="selector" aria-label="Choisir le véhicule">
+        <button data-model="gt" data-kind="fld">89 GT</button>
+        <button data-model="civil">ÉCLIPSE</button>
+        <button data-model="interceptor" data-kind="cop">D-89</button>
+      </nav>
+      <div class="body">
+        <h1 id="model"></h1>
+        <div class="record"><span id="owner"></span><span id="mileage"></span></div>
+        <dl>
+          <div><dt>POINTE</dt><dd id="speed"></dd></div>
+          <div><dt>ACCÉL.</dt><dd id="acceleration"></dd></div>
+          <div><dt>FREINAGE</dt><dd id="braking"></dd></div>
+        </dl>
+        <button id="drive" class="primary"></button>
+        <p id="status" role="status"></p>
+        <p id="copy"></p>
+        <section class="workshop">
+          <h2>01 / Boîte courte</h2>
+          <p id="tuning"></p>
+          <button id="upgrade"></button>
+        </section>
+        <section class="workshop">
+          <h2>02 / Vernis cuivre</h2>
+          <div class="actions">
+            <button id="preview" aria-pressed="false">APERÇU</button>
+            <button id="paint"></button>
+          </div>
+        </section>
+        <section class="workshop" id="liveries">
+          <h2>03 / Livrées d’archive</h2>
+          <p id="skinStatus"></p>
+          <div id="skins" role="group" aria-label="Choisir une livrée"></div>
+          <p id="liveryCopy"></p>
+          <div class="actions">
+            <button id="equip"></button>
+            <button id="mixed" hidden>PATROUILLE ALÉATOIRE</button>
+            <button id="masteryRims" aria-pressed="false" hidden>JANTES CIRCUIT 89</button>
+          </div>
+        </section>
+        <footer>
+          <p id="document"></p>
+          <p id="dimensions"></p>
+          <p>Les achats en FL$ concernent la poursuite de 13 km sur cet appareil. Le championnat conserve ses propres règles.</p>
+          <a id="raceLink" href="../course.html">POURSUITE →</a>
+          <a href="./credits.html">CRÉDITS →</a>
+        </footer>
+      </div>
+    </section>
+  </main>
+  <dialog id="photoDialog" aria-labelledby="photoTitle">
+    <small>FLD® / STUDIO SWAGISTAN</small>
+    <h2 id="photoTitle"></h2>
+    <img id="proof" alt="Photo du véhicule dans l’atelier 3D" hidden>
+    <p id="photoStatus" role="status"></p>
+    <form method="dialog" class="actions">
+      <button value="close" autofocus>FERMER</button>
+      <button type="button" id="share" hidden>PARTAGER</button>
+      <a id="download" class="primary" hidden>ENREGISTRER</a>
+    </form>
+  </dialog>
+  <dialog id="receipt" aria-labelledby="purchase">
+    <small>SWAGISTAN / BON DE SORTIE</small>
+    <h2 id="purchase"></h2>
+    <p id="charge"></p>
+    <form method="dialog" class="actions">
+      <button value="cancel" autofocus>ANNULER</button>
+      <button value="confirm" class="primary">CONFIRMER</button>
+    </form>
+  </dialog>
+  <aside id="unavailable" hidden>
+    <h2>LE GARAGE EST FERMÉ.</h2>
+    <p>La vue 3D demande WebGL. Rechargez la page ou retrouvez les mini-jeux du Bureau.</p>
+    <a href="../course.html">RETOUR À LA COURSE →</a>
+    <a href="../index.html?bureau=arcade">ARCADE →</a>
+  </aside>
 </body>
 </html>

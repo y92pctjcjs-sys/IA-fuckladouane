@@ -3,6 +3,7 @@ import {SHORTCUT,DEBRIS,driveSample,drivingCurvature} from './route-options.js?v
 import {drawEnding} from './ending.js?v=fld-route-003';
 import {cinematicDuration} from './victory-drive.js?v=oculaire-victory-006';
 import {createPursuers,updatePursuit,moveCivilian} from './pursuit.js?v=fld-route-003';
+import {specs,advanceConditions,transitResult} from './powertrain.js?v=fld-route-003';
 export const FIXED_DT=1/120;
 export const emptyInput=()=>({steer:0,brake:false,drift:false,nitro:false});
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
@@ -15,22 +16,41 @@ export function createRace(ending=drawEnding,seed=0xf1d2026){
     traffic:Array.from({length:7},(_,i)=>({id:`t${i}`,s:300+i*430,x:[-5,0,5][i%3],speed:23+i%4*2,cruiseSpeed:23+i%4*2,type:'traffic',steer:0,passCounted:false,wasAhead:true})),
     cops:createPursuers(seed)};
 }
+// Opt in at the menu only. Existing V4 diagnostics and races without a
+// configuration retain their own physics and save format.
+export function configureRace(r,{model,level}={}){
+  if(r.state!=='MENU')throw new Error('Configuration verrouillée pendant la course');
+  r.drive=specs(model,level);
+  r.weather={rain:0,wetness:0,intensity:.78+.22*(r.seed%97)/96};
+  r.reality='day';r.crossings=0;r.distance=0;
+  r.controlSeconds=0;r.cleanGates=0;r.gateIndex=0;r.gateClear=false;
+  return r;
+}
 export function start(r){if(r.state==='MENU')r.state='COUNTDOWN';}
 export function pause(r){if(['COUNTDOWN','RACE','ARRIVAL','INTERCEPTION'].includes(r.state)){r.previous=r.state;r.state='PAUSE';}}
 export function resume(r){if(r.state==='PAUSE'){r.state=r.previous;r.previous=null;}}
 export function finish(r,won,reason=''){
   if(r.state!=='RACE'||r.result)return false;
+  const scoring=r.drive?transitResult(r,won,LENGTH):{
+    score:Math.max(0,Math.round((won?30000:r.s)+r.health*60+Math.min(2400,r.nearMisses*240)+Math.min(1800,r.escapes*450)+Math.min(1800,r.driftDistance*.6)-r.time*15))
+  };
   r.result=Object.freeze({won,reason,route:ROUTE_ID,time:r.time,health:r.health,drifts:r.drifts,
     nearMisses:r.nearMisses,escapes:r.escapes,bestChain:r.bestChain,undercoverReveals:r.undercoverReveals,
-    shortcut:r.shortcutUsed,shortcutMetres:r.shortcutMetres,debrisHits:r.debrisHits,score:Math.max(0,Math.round((won?30000:r.s)+r.health*60+Math.min(2400,r.nearMisses*240)+Math.min(1800,r.escapes*450)+Math.min(1800,r.driftDistance*.6)-r.time*15)),ending:won?r.ending():'caught'});
+    shortcut:r.shortcutUsed,shortcutMetres:r.shortcutMetres,debrisHits:r.debrisHits,...scoring,ending:won?r.ending():'caught'});
   r.state=won?'ARRIVAL':'INTERCEPTION';r.cinematic=0;r.boosting=false;return true;
 }
-export function hit(r,damage,impulse=0,kind='impact'){
+export function hit(r,damage,impulse=0,kind='impact',otherSpeed=null){
   if(r.state!=='RACE'||r.invulnerable>0)return false;
-  r.health=Math.max(0,r.health-damage);r.speed*=kind==='scrape'?.88:kind==='vehicle'?.76:.68;r.vx+=impulse;r.invulnerable=1.05;r.impact=1;r.impactKind=kind;r.hitSerial++;r.chain=0;return true;
+  // A parallel brush costs less than striking a slow car at full boost.
+  // Keep the full lateral deflection so the player still needs to recover.
+  const severity=r.drive&&kind==='vehicle'&&Number.isFinite(otherSpeed)
+    ? .35+.65*Math.min(1,Math.abs(r.speed-otherSpeed)/28) : 1;
+  r.health=Math.max(0,r.health-(severity===1?damage:Math.round(damage*severity)));
+  r.speed*=kind==='scrape'?.88:kind==='vehicle'?1-.24*severity:.68;
+  r.vx+=impulse;r.invulnerable=1.05;r.impact=severity;r.impactKind=kind;r.hitSerial++;r.chain=0;return true;
 }
 export function overlaps(r,object){
-  const a=DIMENSIONS.player,b=DIMENSIONS[object.type]||DIMENSIONS.traffic;
+  const a=r.drive?.model==='interceptor'?DIMENSIONS.cop:DIMENSIONS.player,b=DIMENSIONS[object.type]||DIMENSIONS.traffic;
   // Objects on the main road cannot hit through the forest into the branch.
   if(r.branch){
     if(Math.abs(r.s-object.s)>120)return false;
@@ -39,6 +59,18 @@ export function overlaps(r,object){
   }
   // Small tolerance at the edges makes glancing contacts forgiving.
   return Math.abs(r.s-object.s)<a.halfLength+b.halfLength-.12&&Math.abs(r.x-object.x)<a.halfWidth+b.halfWidth-.12;
+}
+// Track the whole car through the announced lane. Neither immunity nor
+// driving the forest branch past the main road's gate counts as clearance.
+function observeGate(r,previousS){
+  const row=BLOCKADES[r.gateIndex];
+  if(!row||r.s<row.s-3)return;
+  if(previousS<row.s-3)r.gateClear=true;
+  if(r.s<=row.s+3&&(r.branch||Math.abs(r.x-row.gap)>2.35))r.gateClear=false;
+  if(r.s>row.s+10){
+    if(r.gateClear)r.cleanGates++;
+    r.gateClear=false;r.gateIndex++;
+  }
 }
 export function step(r,dt,input=emptyInput()){
   if(['MENU','PAUSE','RESULTS'].includes(r.state))return;
@@ -51,16 +83,30 @@ export function step(r,dt,input=emptyInput()){
   r.driftBlend+=((gripRequest?1:0)-r.driftBlend)*Math.min(1,dt*(gripRequest?7:9));
   r.drifting=r.driftBlend>.2;if(!input.nitro)r.boostDepleted=false;
   r.boosting=Boolean(input.nitro&&!r.boostDepleted&&r.nitro>.8&&!input.brake);
-  const targetSpeed=input.brake?(input.drift?26:0):r.boosting?68:48;
-  const acceleration=r.speed<targetSpeed?(r.boosting?18:10):input.brake?24:12;
+  const drive=r.drive,wet=r.weather?.wetness??0;
+  // Braking into a drift must never launch a stopped vehicle.
+  const brakeTarget=input.drift&&(!drive||r.speed>=26)?26:0;
+  const targetSpeed=input.brake?brakeTarget:r.boosting?(drive?.boostSpeed??68):(drive?.speed??48);
+  const traction=(drive?.acceleration??10)*(r.boosting?1.8:1)*(1-wet*.08);
+  const acceleration=r.speed<targetSpeed?traction:input.brake?(drive?.braking??24)*(1-wet*.18):12;
   r.speed+=clamp(targetSpeed-r.speed,-acceleration*dt,acceleration*dt);
   r.nitro=clamp(r.nitro+(r.boosting?-26:5)*dt,0,100);if(r.boosting&&r.nitro<=.8)r.boostDepleted=true;
-  const grip=6.8-r.driftBlend*4,targetVx=r.steer*(8.5+r.driftBlend*2.5)*speedFactor*Math.min(1,r.speed/18);
+  const grip=((drive?.grip??6.8)-r.driftBlend*4)*(1-wet*.13);
+  const targetVx=r.steer*((drive?.steering??8.5)+r.driftBlend*2.5)*speedFactor*Math.min(1,r.speed/18);
   r.vx+=(targetVx-r.vx)*Math.min(1,dt*grip);
   r.vx-=drivingCurvature(r)*r.speed*r.speed*dt*(.42+r.driftBlend*.22);
   r.x+=r.vx*dt;r.yaw=Math.atan2(r.vx,Math.max(r.speed,10))+r.driftBlend*r.steer*.26;
-  if(r.drifting&&Math.abs(r.x)<(r.branch?SHORTCUT.halfWidth-.8:7)){r.driftTime+=dt;r.driftDistance+=r.speed*dt;r.nitro=Math.min(100,r.nitro+dt*12);}
-  else if(r.driftTime>0){if(r.driftTime>.65){r.drifts++;r.nitro=Math.min(100,r.nitro+9);}r.driftTime=0;}
+  const canCharge=!drive||!r.boosting;
+  if(r.drifting&&Math.abs(r.x)<(r.branch?SHORTCUT.halfWidth-.8:7)){
+    r.driftTime+=dt;r.driftDistance+=r.speed*dt;
+    if(canCharge)r.nitro=Math.min(100,r.nitro+dt*12);
+  }else if(r.driftTime>0){
+    if(r.driftTime>.65){
+      r.drifts++;
+      if(canCharge)r.nitro=Math.min(100,r.nitro+9);
+    }
+    r.driftTime=0;
+  }
   const halfWidth=r.branch?SHORTCUT.halfWidth:HALF_WIDTH, scraping=Math.abs(r.x)>halfWidth-.65;
   if(scraping){r.speed=Math.max(0,r.speed-11*dt);if(!r.wallTouch&&Math.abs(r.x)>halfWidth+.55)hit(r,5,-Math.sign(r.x)*2,'scrape');r.wallTouch=Math.abs(r.x)>halfWidth+.4;r.x=clamp(r.x,-halfWidth-.6,halfWidth+.6);r.vx-=Math.sign(r.x)*dt*3;}else r.wallTouch=false;
   r.scraping=scraping;
@@ -70,6 +116,12 @@ export function step(r,dt,input=emptyInput()){
   if(r.branch&&r.s>=SHORTCUT.exit){
     r.s=SHORTCUT.exit+(r.s-SHORTCUT.exit)*SHORTCUT.length/(SHORTCUT.exit-SHORTCUT.entry);
     r.branch=null;r.x+=SHORTCUT.exitOffset;r.shortcutMetres=SHORTCUT.skippedMetres;r.shortcutMergeUntil=r.time+2.8;
+  }
+  if(drive){
+    r.distance+=Math.max(0,r.speed*dt-Math.max(0,r.s-LENGTH));
+    if(Math.abs(input.steer)>.05)r.controlSeconds+=dt;
+    observeGate(r,previousS);
+    advanceConditions(r,previousS,dt);
   }
   const warning=r.branch?null:blockadeAhead(r.s,r.speed);
   for(const t of r.traffic){
@@ -83,7 +135,16 @@ export function step(r,dt,input=emptyInput()){
   }
   const main=driveSample(r.s),driven=driveSample(r.s,0,r.branch),isolated=r.branch&&Math.hypot(main.x-driven.x,main.z-driven.z)>12;
   const pursuitClose=updatePursuit(r,dt,warning,hit,overlaps),close=isolated?0:pursuitClose;
-  for(let n=0;n<r.obstacles.length+r.traffic.length;n++){const o=n<r.obstacles.length?r.obstacles[n]:r.traffic[n-r.obstacles.length];if(!r.contacts.has(o.id)&&overlaps(r,o))if(hit(r,o.type==='barrier'?17:o.type==='debris'?6:11,(r.x>=o.x?1:-1)*(o.type==='debris'?1.2:3.5),o.type==='barrier'?'barrier':o.type==='debris'?'debris':'vehicle')){r.contacts.add(o.id);if(o.type==='debris')r.debrisHits++;}}
+  for(let n=0;n<r.obstacles.length+r.traffic.length;n++){
+    const o=n<r.obstacles.length?r.obstacles[n]:r.traffic[n-r.obstacles.length];
+    if(r.contacts.has(o.id)||!overlaps(r,o))continue;
+    const debris=o.type==='debris',barrier=o.type==='barrier';
+    const impulse=(r.x>=o.x?1:-1)*(debris?1.2:3.5);
+    if(hit(r,barrier?17:debris?6:11,impulse,barrier||debris?o.type:'vehicle',o.speed)){
+      r.contacts.add(o.id);
+      if(debris)r.debrisHits++;
+    }
+  }
   r.capture=r.speed<3&&close>=2?Math.min(4,r.capture+dt):Math.max(0,r.capture-dt*2);
   if(r.health<=0)finish(r,false,'VÉHICULE HORS SERVICE');else if(r.capture>=4)finish(r,false,'IMMOBILISÉ ET ENCERCLÉ');else if(r.s>=LENGTH&&r.speed>3)finish(r,true);
 }

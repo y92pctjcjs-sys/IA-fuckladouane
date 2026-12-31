@@ -8,7 +8,7 @@ export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
   const keys=new Set(),pointers=new Map(),buttons=[...root.querySelectorAll('[data-control]')];
   const pad=root.querySelector?.('[data-steering-pad]');
   let analog=0,analogPointer=null;
-  const codes=new Set(['ArrowLeft','ArrowRight','ArrowDown','KeyA','KeyD','KeyS','Space','ShiftLeft','ShiftRight','KeyP','Escape']);
+  const codes=new Set(['ArrowLeft','ArrowRight','ArrowDown','KeyA','KeyQ','KeyD','KeyS','Space','ShiftLeft','ShiftRight','KeyP','Escape']);
   function clear(){
     const releases=[...pointers].map(([id,control])=>[id,buttons.find(b=>b.dataset.control===control)]);if(analogPointer!==null)releases.push([analogPointer,pad]);
     keys.clear();pointers.clear();analog=0;analogPointer=null;
@@ -42,7 +42,7 @@ export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
     for(const name of ['pointerup','pointercancel','lostpointercapture'])on(pad,name,release);
   }
   return {clear,dispose(){clear();removeEventListener('keydown',down);removeEventListener('keyup',up);removeEventListener('blur',clear);for(const [el,n,f] of listeners)el.removeEventListener(n,f);},read(){
-    const values=new Set(pointers.values()),left=keys.has('ArrowLeft')||keys.has('KeyA')||values.has('left'),right=keys.has('ArrowRight')||keys.has('KeyD')||values.has('right');
+    const values=new Set(pointers.values()),left=keys.has('ArrowLeft')||keys.has('KeyA')||keys.has('KeyQ')||values.has('left'),right=keys.has('ArrowRight')||keys.has('KeyD')||values.has('right');
     return {steer:left||right?Number(right)-Number(left):analog,brake:keys.has('ArrowDown')||keys.has('KeyS')||values.has('brake'),drift:keys.has('Space')||values.has('drift'),nitro:keys.has('ShiftLeft')||keys.has('ShiftRight')||values.has('nitro')};
   }};
 }
