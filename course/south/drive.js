@@ -17,7 +17,7 @@ export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
   const cop={picks:[null,null],type:'cop',s:60,x:3.6,speed:32,active:true};
   const r={state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
     rampSelected:false,airTime:0,driftMetres:0,height:0,pitch:0,ramp:'ground',airborne:false,landTime:-5,splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
-    grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
+    scrub:0,slideLoss:0,turnDirty:false,releaseAt:null,exitPush:0,grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
     cars:traffic?[cop,{type:'truck',s:310,x:-3.7,speed:19,picks:[0,0]},{type:'truck',s:940,x:3.6,speed:24,picks:[0,0]},{type:'truck',s:440,x:0,speed:14,picks:[1,1]},{type:'truck',s:1090,x:0,speed:14,picks:[1,1]}]:[],
     cops:traffic?[cop]:[],playTaunts:false,pressure:0,seed:89};
   installPropulsion(r);r.propulsion.impulseSeconds=1.85;r.propulsion.passiveRate=passiveRate;
@@ -50,7 +50,8 @@ export function contact(r,normal,wall=true){
   if(r.phase!=='DRIVE'||(!wall&&r.grace>0))return;
   r.hitSerial++;r.impact=Math.min(1,normal/16);
   r.impactKind=normal<4?'scrape':wall?'wall':'vehicle';
-  r.earned=0;r.drifting=false;
+  r.earned=0;r.drifting=false;r.exitPush=0;
+  if(r.hold||r.driftBlend>.05||r.releaseAt!==null)r.turnDirty=true;
   if(normal<4){r.speed*=.96;return}
   if(!wall&&r.propulsion.mode==='collapse'){r.speed*=.97;return}
   cutBoost(r);interruptGesture(r);
@@ -116,15 +117,33 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   if(r.ramp==='missed'&&r.s<1950)r.lane=0;
   const road=sample(r.s,r.picks),a=advice(r),d=r.drive;
   const push=boostTick(r,dt,{brake},now);
+  const wasSliding=r.drifting;
   r.hold=brake?r.hold+dt:0;
   const inTurn=a&&a.gap<18&&r.s<a.turn.end;
   r.drifting=!!(inTurn&&r.hold>.19&&r.speed>20&&r.speed>a.target*.76);
+  if(wasSliding&&!brake&&a&&a.gap<=-24&&a.gap>=-49&&Math.abs(r.vx)<4&&!r.turnDirty)
+    r.releaseAt=r.s;
+  if(r.s<turns(r.picks)[r.exits.length]?.start-25&&r.driftBlend<.01)r.turnDirty=false;
+  if(brake&&r.releaseAt!==null)r.releaseAt=null;
   r.driftBlend+=((r.drifting?1:0)-r.driftBlend)*dt*9;
-  const cap=push?d.boostSpeed+push.extra:d.speed;
-  const acc=brake?-(r.drifting?4:d.braking*road.grip):r.speed>cap?-9:d.acceleration*(push?.push??1);
+  // Throttle returns over a short interval after an on-line exit.
+  if(brake)r.exitPush=0;
+  const launch=r.exitPush;r.exitPush=Math.max(0,r.exitPush-dt);
+  // Lateral slip uses traction that would otherwise feed acceleration.
+  r.slideLoss=Math.max(0,r.slideLoss-dt);
+  const traction=1-.85*Math.min(1,r.slideLoss*2.5);
+  const cap=push?d.boostSpeed+push.extra:d.speed+launch*8;
+  const acc=brake?-(r.drifting?4:d.braking*road.grip):r.speed>cap?-9:d.acceleration*traction*(push?.push??(1+launch*1.6));
   if(!r.airborne)r.speed=clamp(r.speed+acc*dt,12,Math.max(r.speed,cap));
   const demand=r.speed**2*Math.abs(road.k);
   const deficit=Math.max(0,demand-14*road.grip*(r.drifting?1.48:1)*(push?.grip??1));
+  // Carrying more lateral load than the tyres can handle scrubs speed.
+  // Limit the correction once per bend, so a late tap cannot buy free grip.
+  if(inTurn&&deficit>0&&(brake||r.driftBlend>.2)){
+    const loss=Math.min(16-r.scrub,deficit*dt*2.7);
+    r.speed=Math.max(12,r.speed-loss);r.scrub+=loss;
+    if(r.scrub>2)r.slideLoss=Math.min(1.7,(r.scrub-2)*.34);
+  }
   const slip=-Math.sign(road.k)*deficit*2.15;
   const steer=clamp((3.4*r.lane-r.x)*3,-8,8);
   r.vx+=dt*(slip+(steer-r.vx)*(deficit>0?.85:d.grip*road.grip));
@@ -153,9 +172,17 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   trafficTick(r,oldS,oldX);
   const t=turns(r.picks)[r.exits.length];
   if(t&&r.s>=t.end+10&&r.phase==='DRIVE'&&Math.abs(r.vx)<2){
-    const gain=r.earned>=6&&!brake&&!r.boosting?Math.min(100-r.nitro,r.earned):0;
+    const clean=r.earned>=6&&!brake&&!r.turnDirty;
+    const precise=clean&&r.releaseAt!==null&&r.scrub<3.5&&Math.abs(r.x-3.4*r.lane)<1.25;
+    if(precise)r.exitPush=.72;
+    const award=precise?Math.min(24,r.earned+6):r.earned;
+    const gain=clean&&!r.boosting?Math.min(100-r.nitro,award):0;
+    // Keep an earned exit credit separate from the active impulse.
+    if(clean&&r.boosting&&!r.propulsion.full)
+      r.propulsion.bank=Math.min(24,r.propulsion.bank+award);
     recharge(r,gain);r.earned=0;
-    r.exits.push({time:r.time,speed:r.speed,x:r.x,s:r.s,gain});
+    r.exits.push({time:r.time,speed:r.speed,x:r.x,s:r.s,gain,precise,scrub:r.scrub||0});
+    r.scrub=0;r.releaseAt=null;r.turnDirty=false;
   }
   if(r.s>=(r.splits.length+1)*100)r.splits.push(r.time);
   if(r.s>=finish){r.state='DONE';r.s=finish}
