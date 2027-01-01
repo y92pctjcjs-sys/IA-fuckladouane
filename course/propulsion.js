@@ -84,7 +84,11 @@ export function boostTick(r,dt,input,nowMs){
     r.nitro=Math.max(0,r.nitro-profile.drain*dt);
     if(!r.nitro)cutBoost(r);
   }else if(p.mode!=='depleted')recharge(r,(p.passiveRate??5)*dt);
-  p.elapsed+=dt;
+  // During a buffered two-thumb release the timing strip follows the
+  // original physical tap. The burn still begins only once braking ends.
+  if(p.impulseSeconds&&p.mode==='standard'&&p.first!==null&&Number.isFinite(nowMs))
+    p.elapsed=Math.max(0,(nowMs-p.first)/1000);
+  else p.elapsed+=dt;
   if(p.mode==='standard'&&p.first!==null&&!p.opened&&p.elapsed*1000>=TIMING.open){
     p.opened=true;cue(r,'window');
   }

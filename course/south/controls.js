@@ -30,7 +30,7 @@ export function controls(){
         if(e.cancel&&held.size===0)buffered=null;
         if(!held.size&&buffered!==null){
           if(e.ms-buffered<=120&&r.phase==='DRIVE'&&!r.turnDirty)
-            queueNitro(r,e.ms);
+            queueNitro(r,buffered);
           buffered=null;
         }
       }

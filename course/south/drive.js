@@ -2,6 +2,7 @@ import {installPropulsion,boostTick,cutBoost,interruptGesture,recharge} from '..
 import {specs} from '../powertrain.js';
 import {createCareer,CAREER_KEY} from '../career.js';
 import {sweptContact} from '../contacts.js';
+import {inspect,newInspection} from './inspection.js';
 import {declaration} from './declaration.js';
 import {rampTick} from './ramp.js';
 import {sample,turns} from './road.js';
@@ -16,7 +17,7 @@ export function readGarage(storage){
 }
 export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
   const cop={picks:[null,null],type:'cop',s:60,x:3.6,speed:32,active:true};
-  const r={stamp:null,form:null,state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
+  const r={inspection:newInspection(),stamp:null,form:null,state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
     rampSelected:false,airTime:0,driftMetres:0,height:0,pitch:0,ramp:'ground',airborne:false,landTime:-5,splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
     scrub:0,slideLoss:0,turnDirty:false,releaseAt:null,exitPush:0,grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
     cars:traffic?[cop,{type:'truck',s:310,x:-3.7,speed:19,picks:[0,0]},{type:'truck',s:940,x:3.6,speed:24,picks:[0,0]},{type:'truck',s:440,x:0,speed:14,picks:[1,1]},{type:'truck',s:1090,x:0,speed:14,picks:[1,1]}]:[],
@@ -68,7 +69,7 @@ function trafficTick(r,oldS,oldX){
     if(car.type==='cop'){
       // A patrol commits at its own fork. The player can decoy it and switch.
       for(let i=0;i<2;i++)if(car.picks[i]===null&&car.s>=forks[i]-78)
-        car.picks[i]=r.form?.picks[i]??r.picks[i]??1;
+        car.picks[i]=r.form?.picks[i]??r.picks[i]??0;
       const exposed=car.picks[car.s<1100?0:1]===1;
       const target=r.form??r;
       car.speed=clamp(39+(target.s-car.s)*.16+(exposed?9:0),24,61);
@@ -78,7 +79,8 @@ function trafficTick(r,oldS,oldX){
     const route=car.picks??r.picks;
     const here=sample(car.s,r.picks),there=sample(car.s,route);
     const shift=there.x-here.x;
-    const touch=Math.abs(there.y-here.y-r.height)<2.5&&sweptContact(before-oldS,prevX-oldX+shift,car.s-r.s,car.x-r.x+shift,5,2.1);
+    const oldShift=sample(before,route).x-sample(before,r.picks).x;
+    const touch=Math.abs(there.y-here.y-r.height)<2.5&&sweptContact(before-oldS,prevX-oldX+oldShift,car.s-r.s,car.x-r.x+shift,5,2.1);
     const gap=car.s-r.s,lateral=Math.abs(car.x-r.x+shift);
     if(Math.abs(there.y-here.y-r.height)<2.5&&r.phase==='DRIVE'){
       if(gap<0&&gap> -38&&lateral<8&&(!r.rear||-gap<r.rear.distance))
@@ -96,7 +98,7 @@ function trafficTick(r,oldS,oldX){
       }
     }
     if(touch&&!car.touch){contact(r,Math.abs(r.speed-car.speed)*.5,false);car.touch=true}
-    if(Math.abs(car.s-r.s)>9||Math.abs(car.x-r.x)>3)car.touch=false;
+    if(!touch&&(Math.abs(gap)>9||lateral>3||Math.abs(there.y-here.y-r.height)>=2.5))car.touch=false;
   }
 }
 export function tick(r,brake=false,now=(r.time+dt)*1000){
@@ -119,6 +121,7 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   if(r.s>=1615&&r.s<1840)r.lane=r.rampSelected?-1:0;
   if(r.ramp==='missed'&&r.s<1950)r.lane=0;
   const road=sample(r.s,r.picks),a=advice(r),d=r.drive;
+  inspect(r,dt);
   const push=boostTick(r,dt,{brake},now);
   const wasSliding=r.drifting;
   r.hold=brake?r.hold+dt:0;
@@ -137,7 +140,9 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   const traction=1-.85*Math.min(1,r.slideLoss*2.5);
   const cap=push?d.boostSpeed+push.extra:d.speed+launch*8;
   const acc=brake?-(r.drifting?4:d.braking*road.grip):r.speed>cap?-9:d.acceleration*traction*(push?.push??(1+launch*1.6));
-  if(!r.airborne)r.speed=clamp(r.speed+acc*dt,12,Math.max(r.speed,cap));
+  const checking=r.inspection.phase==='checking';
+  const force=checking&&!brake?(push?acc-19:r.speed>26?-19:0):acc;
+  if(!r.airborne)r.speed=clamp(r.speed+force*dt,12,Math.max(r.speed,cap));
   const demand=r.speed**2*Math.abs(road.k);
   const deficit=Math.max(0,demand-14*road.grip*(r.drifting?1.48:1)*(push?.grip??1));
   // Carrying more lateral load than the tyres can handle scrubs speed.

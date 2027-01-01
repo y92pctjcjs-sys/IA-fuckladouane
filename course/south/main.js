@@ -1,4 +1,5 @@
 import {start,dt,finish,tick,junction,choose,advice,rampWindow,readGarage} from './drive.js';
+import {inspectionText} from './inspection.js';
 import {declarationCue} from './declaration.js';
 import {draw} from './view.js';
 import {indicator} from '../nitro-hud.js';
@@ -100,6 +101,9 @@ function paint(){
     if(b.dataset.name!==label){b.dataset.name=label;b.innerHTML=i===2?'<svg width="24" height="16" viewBox="0 0 24 16"><path d="'+(j?'M1 12H20M15 7L20 12L15 16':'M21 14L4 3M11 3H4V10')+'" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>':'<svg width="22" height="16" viewBox="0 0 22 16"><path transform="'+(j?'translate(22 0) scale(-1 1)':'')+'" d="M16 16V11Q16 5 10 5H3M8 1L3 5L8 10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>'}
     b.classList.toggle('chosen',(i===2?Number(!r.rampSelected):(r.picks[i]??0))===j);
   }
+  const scan=inspectionText(r);
+  put('#inspection',scan);
+  $('#inspection').classList.toggle('scanning',r.inspection.phase==='reading');
   const a=advice(r),cue=r.phase==='WRECK'?(r.ramp==='missed'?'RAMPE MANQUÉE':'IMPACT'):r.phase==='RECOVER'?'REMISE EN PISTE':
     r.drifting&&a&&a.gap< -28?'RELÂCHE':r.drifting?'DÉRIVE':
     r.releaseAt!==null&&a&&a.gap< -24?(r.boosting?'':'RELANCE'):
@@ -109,6 +113,7 @@ function paint(){
     r.exits.some(e=>r.time-e.time<1)&&!r.boosting&&!r.rampSelected?'RELANCE':
     r.airborne?'VOL  '+r.airTime.toFixed(2)+' S':
     r.time-r.landTime<1?'RÉCEPTION  ·  +'+Math.round(r.landingGain*3.6)+' KM/H':
+    r.inspection.phase==='checking'?'GARDE TA NITRO':
     r.rampSelected&&r.ramp!=='missed'&&r.s>=1610&&r.s<1890?(r.speed<52?'NITRO · 188 KM/H MIN':'RAMPE  '+Math.ceil(1890-r.s)+' M'):
     declarationCue(r)|| (r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
     i>=0?'CHOISIS TA VOIE':r.s>1930?'POSTE EST · '+Math.ceil(finish-r.s)+' M':'');
@@ -137,7 +142,7 @@ function loop(now){
   if(r.state==='DONE'){
     const delta=records.finish(r);
     const comparison=delta==null?'RÉFÉRENCE DU TRAJET':'ÉCART AU RECORD   '+signed(delta);
-    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+Math.floor(r.driftMetres)+' M DE DÉRIVE   /   '+r.airTime.toFixed(2)+' S EN VOL\n'+(r.stamp==='escaped'?'VOTRE DÉCLARATION A PRIS LA FUITE.\n':'')+comparison,'REJOUER　→');
+    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT   /   '+r.inspection.stops+' CONTRÔLE\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+Math.floor(r.driftMetres)+' M DE DÉRIVE   /   '+r.airTime.toFixed(2)+' S EN VOL\n'+(r.stamp==='escaped'?'VOTRE DÉCLARATION A PRIS LA FUITE.\n':'')+comparison,'REJOUER　→');
   }else frame=requestAnimationFrame(loop);
 }
 draw($('canvas'),r);
