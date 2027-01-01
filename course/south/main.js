@@ -1,0 +1,113 @@
+import {start,dt,finish,tick,junction,choose,advice,readGarage} from './drive.js';
+import {draw} from './view.js';
+import {indicator} from '../nitro-hud.js';
+import {interruptGesture,queueNitro} from '../propulsion.js';
+import {createAudio} from '../audio.js';
+import {CATALOG} from '../career.js';
+
+const $=q=>document.querySelector(q),put=(q,t)=>{const el=$(q);if(el.textContent!==String(t))el.textContent=t};
+const routes=[['FRET','VIADUC'],['SERVICE','EXPRESS']], hints=[['SERRÉ','EXPOSÉ'],['MOUILLÉ','PATROUILLE']];
+const garage=readGarage(),audio=createAudio(pause),anchors=new Map(),brakes=new Set();
+let r=start(garage),running=false,last=0,bank=0,reversed=false,frame=0,previous=[];
+put('#report',CATALOG[garage.model].name+'   /   2,1 KM   /   ESSAI LIBRE');
+function clear(){
+  brakes.clear();anchors.clear();interruptGesture(r);r.hold=0;
+  $('#brake').classList.remove('down');
+}
+function menu(title,details,button){
+  running=false;cancelAnimationFrame(frame);clear();audio.suspend();
+  $('#hud').hidden=true;$('#menu').hidden=false;
+  put('h1',title);put('#report',details);put('#go',button);
+}
+function pause(){
+  if(running)menu('EN PAUSE',Math.floor(r.s)+' M    /    '+r.time.toFixed(2)+' S','REPRENDRE　→');
+}
+function go(){
+  if(running)return;
+  if(r.state==='DONE'){r=start(garage);audio.reset()}
+  $('#hud').hidden=false;$('#menu').hidden=true;running=true;
+  last=performance.now();bank=0;audio.resume();frame=requestAnimationFrame(loop);
+}
+$('#go').onclick=go;$('#pause').onclick=pause;
+$('#hand').onclick=()=>{
+  reversed=!reversed;$('#controls').style.flexDirection=reversed?'row-reverse':'row';
+  put('#hand','FREIN À '+(reversed?'DROITE':'GAUCHE'));
+};
+$('#sound').onclick=async()=>put('#sound',await audio.toggle()?'SON ON':'SON OFF');
+function nitro(ms){if(running&&r.phase==='DRIVE')queueNitro(r,ms)}
+addEventListener('pointerdown',e=>{
+  if(!running)return;
+  const b=e.target.closest('button');
+  if(b){
+    if(b.id==='brake')brakes.add(e.pointerId);
+    if(b.id==='gas')nitro(e.timeStamp);
+    if(b.id==='left'||b.id==='right')choose(r,Number(b.id==='right'));
+    b.setPointerCapture(e.pointerId);
+  }else if(e.clientY>innerHeight*.45&&e.clientX>16&&e.clientX<innerWidth-16)
+    anchors.set(e.pointerId,[e.clientX,e.clientY,junction(r)]);
+});
+function release(e){
+  brakes.delete(e.pointerId);
+  const a=anchors.get(e.pointerId);anchors.delete(e.pointerId);
+  if(!running||!a||e.type!=='pointerup'||a[2]!==junction(r))return;
+  const dx=e.clientX-a[0];
+  if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(e.clientY-a[1]))choose(r,Number(dx>0));
+}
+for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release);
+addEventListener('keydown',e=>{
+  if(e.repeat)return;
+  if(!running){if(e.code==='Enter'&&e.target===document.body)go();return}
+  if(e.code==='Escape')pause();
+  if(e.code==='Space'){e.preventDefault();nitro(e.timeStamp)}
+  if(e.code==='ArrowDown')brakes.add('key');
+  if(['ArrowLeft','ArrowRight'].includes(e.code))choose(r,Number(e.code==='ArrowRight'));
+});
+addEventListener('keyup',e=>{if(e.code==='ArrowDown')brakes.delete('key')});
+for(const t of ['blur','pagehide','orientationchange'])addEventListener(t,pause);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+addEventListener('resize',()=>draw($('canvas'),r));
+function pad(){
+  const game=navigator.getGamepads?.()[0];if(!game){brakes.delete('pad');previous=[];return}
+  const keys=[game.buttons[0]?.pressed,game.buttons[14]?.pressed||game.axes[0]<-.6,game.buttons[15]?.pressed||game.axes[0]>.6,game.buttons[9]?.pressed];
+  if(game.buttons[6]?.pressed)brakes.add('pad');else brakes.delete('pad');
+  keys.forEach((v,i)=>{if(v&&!previous[i]){if(i===0)nitro(performance.now());else if(i===3)pause();else choose(r,i-1)}});
+  previous=keys;
+}
+function paint(){
+  draw($('canvas'),r);audio.update(r);
+  put('#speed',Math.round(r.speed*3.6));put('time',r.time.toFixed(2)+' S');
+  put('#zone',r.s<400?'PORT SUD':r.s<900?routes[0][r.picks[0]]:r.s<1300?'CONTRÔLE':r.s<1800?routes[1][r.picks[1]]:'EST');
+  $('#progress i').style.width=100*r.s/finish+'%';
+  const i=junction(r);$('nav').hidden=i<0;
+  if(i>=0)for(const [j,id] of ['#left','#right'].entries()){
+    const b=$(id),label=routes[i][j];
+    if(b.dataset.name!==label){b.dataset.name=label;b.innerHTML='<svg width="22" height="16" viewBox="0 0 22 16"><path transform="'+(j?'translate(22 0) scale(-1 1)':'')+'" d="M16 16V11Q16 5 10 5H3M8 1L3 5L8 10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>'}
+    b.classList.toggle('chosen',(r.picks[i]??0)===j);
+  }
+  const a=advice(r),cue=r.phase==='WRECK'?'IMPACT':r.phase==='RECOVER'?'REMISE EN PISTE':
+    r.drifting&&a&&a.gap< -28?'RELÂCHE':r.drifting?'DÉRIVE':a?.now?'FREINE':
+    a&&a.gap<Math.max(3*r.speed,a.braking+1.6*r.speed)&&a.gap>0?
+    (a.turn.k>0?'DROITE  ':'GAUCHE  ')+Math.round(a.gap)+' M · '+Math.round(a.target*3.6)+' KM/H':
+    r.exits.some(e=>r.time-e.time<1)&&!r.boosting?'RELANCE':i>=0?'CHOISIS TA VOIE':'';
+  put('#cue',cue);
+  const status=indicator(r),active=status.key==='collapse';
+  put('#mode',status.key==='armed'?'STANDARD · '+status.label:status.label);
+  put('#amount',Math.floor(r.nitro)+'%');$('#tank i').style.width=r.nitro+'%';
+  $('#timing').style.visibility=status.cursor==null?'hidden':'visible';
+  $('#marker').style.left=100*(status.cursor||0)+'%';
+  $('#gas').classList.toggle('active',active);
+  if(active)$('#gas').style.setProperty('--arc',100*(1-r.propulsion.elapsed/r.propulsion.impulseSeconds)+'%');
+  $('#brake').classList.toggle('down',!!brakes.size);
+}
+function loop(now){
+  if(now-last>500){pause();return}
+  try{pad()}catch{brakes.delete('pad')}
+  if(!running)return;
+  bank+=Math.max(0,now-last)/1000;last=now;
+  while(bank>=dt){bank-=dt;tick(r,brakes.size>0,now-bank*1000)}
+  paint();
+  if(r.state==='DONE'){
+    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H','REJOUER　→');
+  }else frame=requestAnimationFrame(loop);
+}
+draw($('canvas'),r);

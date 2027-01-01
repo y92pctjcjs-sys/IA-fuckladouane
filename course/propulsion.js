@@ -51,6 +51,8 @@ function tap(r,ms){
   if(elapsed<=TIMING.double+1e-6){
     if(p.full){
       transition(r,'collapse');r.collapses++;
+      // South preview commits all fuel at the second edge. Keep Transit 2 intact.
+      if(p.impulseSeconds)r.nitro=0;
       r.heatKick=Math.min(64,r.heatKick+35);
     }else{transition(r,'overdrive');r.overdrives++;}
   }else if(elapsed>=TIMING.open-1e-6&&elapsed<=TIMING.close+1e-6){
@@ -76,7 +78,9 @@ export function boostTick(r,dt,input,nowMs){
     while(p.edges.length&&p.edges[0]<=nowMs+1e-6)tap(r,p.edges.shift());
   }
   const profile=MODES[p.mode];
-  if(profile){
+  if(p.mode==='collapse'&&p.impulseSeconds){
+    if(p.elapsed>=p.impulseSeconds-1e-9)cutBoost(r);
+  }else if(profile){
     r.nitro=Math.max(0,r.nitro-profile.drain*dt);
     if(!r.nitro)cutBoost(r);
   }else if(p.mode!=='depleted')recharge(r,5*dt);
