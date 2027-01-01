@@ -1,12 +1,12 @@
 // Transit 1. Speeds in m/s, acceleration and braking in m/s². Grip is
 // the rate (s⁻¹) at which lateral speed follows the steering target (m/s).
 const factory = {
-  gt:          {acceleration:10,   braking:24, speed:48, boostSpeed:68, grip:6.8, steering:8.5},
-  civil:       {acceleration:8.8,  braking:21, speed:51, boostSpeed:70, grip:6.1, steering:8.0},
-  interceptor: {acceleration:11.4, braking:27, speed:46, boostSpeed:67, grip:7.6, steering:9.2}
+  gt:          {massRatio:1,acceleration:10,   braking:24, speed:48, boostSpeed:68, grip:6.8, steering:8.5},
+  civil:       {massRatio:.92,acceleration:8.8,  braking:21, speed:51, boostSpeed:70, grip:6.1, steering:8.0},
+  interceptor: {massRatio:1.13,acceleration:11.4, braking:27, speed:46, boostSpeed:67, grip:7.6, steering:9.2}
 };
 
-export const TRANSIT_RULES='transit-1';
+export const TRANSIT_RULES='transit-2';
 export const PORTAL_S=1450;
 export function specs(model='gt',level=0){
   if(typeof model!=='string'||!Object.hasOwn(factory,model)||![0,1].includes(level)){
@@ -49,6 +49,7 @@ export function transitResult(r,won,finishLine){
   });
   return {rules:TRANSIT_RULES,model:r.drive.model,level:r.drive.level,
     progress:Math.min(finishLine,r.s),distance:r.distance,crossings:r.crossings,scoreBreakdown,
+    perfects:r.perfects,collapses:r.collapses,overdrives:r.overdrives,customsDown:r.customsDown,
     cleanGates:r.cleanGates,controlled:r.controlSeconds>=1-1e-9,
     score:Math.max(0,Object.values(scoreBreakdown).reduce((a,b)=>a+b,0))};
 }

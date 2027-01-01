@@ -66,3 +66,82 @@ body[data-race-state=MENU] .tools button{background:#090a0d;border-color:#fff4}
 }
 @media(max-width:360px){.actions-row a,.actions-row button{font-size:10px}}
 :where(button,a,select,input):focus{outline:2px solid var(--green);outline-offset:2px}
+
+/* Fiche de transit. The timing gate is distinct from the tank below it. */
+body[data-race-state=RACE] .topbar,
+body[data-race-state=COUNTDOWN] .topbar{background:#07080bf2;border-bottom:1px solid #fff3}
+.hud .telemetry,.hud .pursuit{background:#090a0edb;border-top:1px solid #fff7}
+.hud .speed span,.hud .meters label,.hud .pursuit small{color:#e2e4e6}
+.hud .speed strong{font-style:italic;letter-spacing:-.06em}
+.hud .route{color:white;text-shadow:0 1px 3px #000}
+.hud .route small{color:white}
+.hud .route-track{background:#101117ad}
+.hud .pursuit{color:#ffb29c}
+.hud .alert{margin:0;background:#0a0a0ceb;border-left:3px solid var(--green);color:white;line-height:1.26}
+.hud .undercover-alert{border-color:#6cafff}
+#controls{opacity:1}
+#controls .actions{grid-template-rows:48px 48px;gap:5px}
+#controls .actions .nitro{grid-row:1/3;min-height:0;font:900 italic 15px/1 Arial,sans-serif;letter-spacing:-.5px;padding:0 2px;background:var(--green)}
+#controls .actions :is(.brake,.drift){min-height:44px;background:#0c0d12d9;border:1px solid #e8ebee9e;color:white;font:700 11px monospace;padding:0}
+#controls .actions button.held{background:white;color:black}
+#controls .actions .nitro:is([data-state=window],[data-state=perfect]){background:#45c2ff;border-color:#def4ff}
+#controls .actions .nitro[data-state=overdrive]{background:#ff9e4f;border-color:#ffb585}
+#controls .actions .nitro:is([data-state=recovery],[data-state=depleted]){background:#1b1e20ed;color:#c5c6c7;border-color:#fff5}
+#controls #tapHint{display:block;font:800 10px/1 monospace;letter-spacing:.5px;margin-top:8px}
+#controls #tapHint:empty{display:none}
+#controls .steering-pad{background:#0b0d13bf;border-color:#ffffff8c}
+#controls .pad-label{color:white}
+#controls .stick{border-color:#e4e4e4;background:#e4e4e424;box-shadow:none}
+#controls .held .stick{border-color:var(--green);background:#cdf95040}
+.boost-strip{--accent:var(--green);pointer-events:none;position:absolute;left:50%;bottom:4px;transform:translateX(-50%);width:clamp(250px,33vw,390px);background:#08090bed;padding:7px 10px 9px;border-left:2px solid var(--accent)}
+.boost-strip:is([data-state=window],[data-state=perfect]){--accent:#65ccff}
+.boost-strip:is([data-state=overdrive],.ending){--accent:#ffa65a}
+.boost-strip:is([data-state=recovery],[data-state=depleted]){--accent:#d4d7da}
+.boost-readout{display:flex;align-items:center;justify-content:space-between;font:700 11px/1.2 monospace;letter-spacing:.6px}
+.boost-readout strong{color:var(--accent)}
+.boost-readout b{font-variant-numeric:tabular-nums;color:#fff}
+.boost-strip meter{position:absolute;width:1px;height:1px;clip-path:inset(100%)}
+.boost-track{position:relative;background:#35383e;height:8px;margin-top:6px}
+#fuel{position:absolute;inset:0;background:var(--accent);transform-origin:left}
+.boost-track:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#090a0f calc(10% - 2px) 10%)}
+.timing-window,#timingMark{display:none;position:absolute;z-index:1;top:-2px;bottom:-2px}
+.timing-window{left:var(--window-start);right:0;border-inline:2px solid white;background:repeating-linear-gradient(120deg,#1283e1 0 5px,#00559a 5px 8px)}
+#timingMark{width:4px;background:white;transform:translateX(-50%);box-shadow:0 0 0 2px #050607;top:-4px;bottom:-4px}
+.boost-strip:is([data-state=armed],[data-state=window]) :is(.timing-window,#timingMark){display:block}
+#combatResult{font:700 11px/1.5 monospace;color:#72ceff}
+@media(max-width:710px) and (orientation:portrait){
+ .boost-strip{width:100%;bottom:110px}
+ #controls .steering-pad{height:100px}
+ .hud .alert{bottom:auto;top:calc(248px + env(safe-area-inset-top));padding:6px 9px;font-size:11px;width:max-content;max-width:94vw}
+ .hud .meters label,.hud .pursuit{font-size:10px}
+ .hud .pursuit{width:114px}
+ .hud .route{background:#08090bd1;padding:5px 8px;top:calc(69px + env(safe-area-inset-top));font-size:9px}
+ .hud .route-track{background:#565862}
+ .hud .route small{font-size:9px}
+}
+@media(max-height:710px) and (orientation:portrait){
+ .hud .alert{top:calc(105px + env(safe-area-inset-top));font-size:10px;padding-block:4px}
+ .hud .route small{display:none}
+ .hud .telemetry,.hud .pursuit{top:calc(135px + env(safe-area-inset-top));padding:5px}
+ .hud .speed strong{font-size:30px}
+ .hud .pursuit .rear-radar{height:33px;margin-block:4px}
+ .hud .pursuit small{display:none}
+ .boost-strip{padding-block:5px 7px;bottom:102px}
+ #controls .steering-pad{height:86px}
+ #controls .actions{grid-template-rows:44px 44px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .boost-strip{width:min(230px,32vw);bottom:0;padding:5px 7px}
+ .boost-readout{font-size:9px}
+ .hud .route{background:#0b0b0dd6;padding:4px 8px}
+ .hud .alert{top:calc(126px + env(safe-area-inset-top));font-size:9px;max-width:46vw}
+ #controls .steering-pad{width:min(25vw,164px)}
+}
+@media(max-width:660px) and (orientation:landscape){
+ .boost-strip{width:160px;left:auto;right:0;transform:none;bottom:108px}
+ #controls .actions{grid-template-rows:44px 44px;grid-template-columns:55px 69px}
+ .hud .pursuit{top:calc(62px + env(safe-area-inset-top))}
+ .hud .pursuit small{display:none}
+ .hud .route small{display:none}
+ .hud .alert{top:calc(102px + env(safe-area-inset-top))}
+}

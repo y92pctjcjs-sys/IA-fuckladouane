@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="./course/style.css?v=fld-route-003">
 <link rel="stylesheet" href="./course/design-system.css?v=fld-route-003">
 <link rel="stylesheet" href="./course/atlas-shell.css?v=fld-route-003">
-<link rel="stylesheet" href="./course/transit.css?v=1">
-<script type="module" src="./course/boot.js?v=oculaire-victory-006"></script>
+<link rel="stylesheet" href="./course/transit.css?v=genesis-7a">
+<script type="module" src="./course/boot.js?v=genesis-7a"></script>
 </head>
 <body>
 <canvas id="world" aria-label="Route 3D vers le Swagistan"></canvas>
@@ -19,7 +19,7 @@
 <header class="topbar"><a class="brand" href="./index.html" aria-label="Retour au Bureau FLD">fld<sup>®</sup><span>MOTOR CLUB<br>SWAGISTAN / 89</span></a><div class="tools"><button id="sound" aria-pressed="false">SON OFF</button><button id="settings" aria-label="Régler le son, la direction et les graphismes">⚙</button><button id="help" aria-label="Consulter les commandes">?</button><button id="map" aria-label="Voir la carte du parcours">MAP</button><button id="pause" aria-label="Mettre en pause" disabled>II</button></div></header>
 <section id="hud" class="hud" hidden aria-label="Tableau de bord">
 <div class="route"><span id="sector">01 / BUREAU DES ORIGINES DOUTEUSES</span><strong id="time">0:00.00</strong><div class="route-track" id="routeTrack"><i id="progress"></i></div><small id="remaining">SWAGISTAN / 13,0 KM</small></div>
-<div class="telemetry"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="meters"><label for="nitro">NITRO <b id="nitroValue">100</b></label><meter id="nitro" min="0" max="100" value="100"></meter><label for="health">RÉSISTANCE <b id="healthValue">100</b></label><meter id="health" min="0" max="100" value="100"></meter></div></div>
+<div class="telemetry"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="meters"><label for="health">RÉSISTANCE <b id="healthValue">100</b></label><meter id="health" min="0" max="100" value="100"></meter></div></div>
 <div class="pursuit"><span>DOUANE <b id="pressureValue">0%</b></span><meter id="pressure" min="0" max="100" value="0"></meter><div class="rear-radar" role="img" aria-label="Position des douaniers proches derrière la voiture"><i class="radar-player"></i><i id="copDot0" hidden></i><i id="copDot1" hidden></i><i id="copDot2" hidden></i></div><small id="rearThreat">RÉTRO / LIBRE</small></div>
 <p id="alert" class="alert" role="status"></p>
 <p id="oculaireWhisper" class="oculaire-whisper" role="status" hidden></p>
@@ -29,12 +29,12 @@
 <div class="heading">
  <div class="eyebrow">SWAGISTAN <b> / </b> 13 KM <b> / </b> 05 ÉTAPES</div>
  <h1>FUITE <br>DOUANIÈRE</h1>
- <p>La nuit commence au kilomètre 1,45.</p>
+ <p>Patrouille dans l’axe. Deux tapes sur Nitro au départ.</p>
 </div>
 <div class="dispatch">
  <div class="manifest"><strong id="vehicleName">89 GT</strong><button id="profile">PILOTE LOCAL</button></div>
  <button id="start" class="primary" disabled>CHARGEMENT DU MOTEUR…</button>
- <div class="actions-row"><a href="./course/garage.html?v=transit-1">GARAGE <span id="cash"></span></a><button id="menuMap">ATLAS</button><button id="menuHelp">COMMANDES</button></div>
+ <div class="actions-row"><a href="./course/garage.html?v=genesis-7a">GARAGE <span id="cash"></span></a><button id="menuMap">ATLAS</button><button id="menuHelp">COMMANDES</button></div>
  <div class="footnote"><div id="recordMenu" class="record"></div><a href="./course/credits.html" target="_blank" rel="noopener">CRÉDITS</a></div>
 </div>
 </section>
@@ -42,11 +42,11 @@
 <section id="results" class="panel centered result-panel" tabindex="-1" hidden>
  <div class="eyebrow" id="resultKicker">DOSSIER DE FUITE</div><div id="resultRules" class="result-rules"></div>
  <h2 id="resultTitle">FRONTIÈRE<br>FRANCHIE.</h2>
- <p id="revenue" role="status"></p><a id="buyLink" href="./course/garage.html?v=transit-1">ALLER AU GARAGE →</a>
+ <p id="revenue" role="status"></p><a id="buyLink" href="./course/garage.html?v=genesis-7a">ALLER AU GARAGE →</a>
  <button id="replay" class="primary">REJOUER ↗</button>
  <div class="result-badge"><b id="resultRank"></b><span id="resultBadge"></span></div>
  <div class="result-score"><span>SCORE DE FUITE</span><strong id="resultScore"></strong></div>
- <p id="breakdown"></p><dl class="result-grid"><div><dt>CHRONO</dt><dd id="resultTime"></dd></div><div><dt>RÉSISTANCE</dt><dd id="resultHealth"></dd></div><div><dt>PASSAGES AU RAS</dt><dd id="resultNearMisses"></dd></div><div><dt>ÉCHAPPÉES</dt><dd id="resultEscapes"></dd></div></dl><p class="result-drifts">DRIFTS VALIDÉS / <b id="resultDrifts"></b></p>
+ <p id="combatResult"></p><p id="breakdown"></p><dl class="result-grid"><div><dt>CHRONO</dt><dd id="resultTime"></dd></div><div><dt>RÉSISTANCE</dt><dd id="resultHealth"></dd></div><div><dt>PASSAGES AU RAS</dt><dd id="resultNearMisses"></dd></div><div><dt>ÉCHAPPÉES</dt><dd id="resultEscapes"></dd></div></dl><p class="result-drifts">DRIFTS VALIDÉS / <b id="resultDrifts"></b></p>
  <p id="resultShortcut" class="record" hidden></p><p id="resultCopy"></p><p id="bestResult" class="record"></p><p id="souvenir" class="souvenir" hidden>✦ AMOUR NON DÉCLARÉ / SOUVENIR DÉBLOQUÉ</p>
  <button id="proof" class="primary proof-button" hidden>GARDER LA PREUVE ↗</button><p id="proofStatus" class="record" aria-live="polite" hidden></p>
  <button id="resultMap" class="text-button">VOIR LA ROUTE 89 DANS L’ATLAS ↗</button><a class="return" href="./index.html">RETOUR AU BUREAU</a>
@@ -56,8 +56,13 @@
 <div id="countdown" class="countdown" aria-live="assertive" hidden>3</div>
 <div id="cinema" class="cinema" aria-live="polite" hidden><span id="cinemaKicker"></span><strong id="cinemaText"></strong></div>
 <div id="controls" class="controls" data-mode="analog" hidden aria-label="Commandes tactiles">
+ <div id="boostStrip" class="boost-strip">
+  <div class="boost-readout"><label for="nitro">NITRO <b id="nitroValue">100</b></label><strong id="boostState" role="status">×2 COLLAPSE</strong></div>
+  <meter id="nitro" min="0" max="100" value="100"></meter>
+  <div class="boost-track" aria-hidden="true"><div id="fuel"></div><div class="timing-window"></div><i id="timingMark"></i></div>
+ </div>
  <div class="steering-zone"><div data-steering-pad role="group" aria-label="Direction analogique : glissez le pouce à gauche ou à droite" class="steering-pad"><span class="pad-line"></span><i class="stick"></i><span class="pad-label">← GLISSER →</span></div><div class="steering-buttons"><button data-control="left" aria-label="Tourner à gauche">←</button><button data-control="right" aria-label="Tourner à droite">→</button></div></div>
- <div class="actions"><button data-control="brake" class="brake">FREIN</button><button data-control="drift" class="drift">DRIFT</button><button data-control="nitro" class="nitro">NITRO ↗</button></div>
+ <div class="actions"><button data-control="brake" class="brake">FREIN</button><button data-control="drift" class="drift">DRIFT</button><button id="nitroButton" data-control="nitro" class="nitro" aria-describedby="boostState">NITRO<small id="tapHint">×2 MAX</small></button></div>
 </div>
 <dialog id="routeAtlas" aria-labelledby="atlasTitle"><form method="dialog" class="atlas-close"><span id="atlasTitle">ATLAS 89 / LE PARCOURS</span><button aria-label="Fermer la carte">FERMER ×</button></form><iframe id="atlasFrame" title="Carte complète du parcours vers le Swagistan"></iframe></dialog>
 <dialog id="registry" aria-labelledby="civilTitle">
@@ -69,7 +74,10 @@
  <p>75 FL$ par ouverture franchie en pilotant, 600 à l’arrivée, jusqu’à 300 de maîtrise. Un visa par première victoire avec chaque modèle.</p>
  <ol id="journal"></ol><p id="localOnly"></p>
 </dialog>
-<dialog id="instructions" aria-labelledby="instructionsTitle"><form method="dialog"><button class="close" aria-label="Fermer les commandes">FERMER ×</button><div class="eyebrow">AVANT DE DISPARAÎTRE</div><h2 id="instructionsTitle">PRENEZ<br>LE VOLANT.</h2><p>L’accélération est automatique après le décompte. Évitez les véhicules et passez par l’ouverture de chaque barrage. Le signal annonce au moins trois secondes de trajectoire et indique le côté ouvert à l’écran.</p><p>Les courbes demandent d’anticiper : freinez avant le virage, relâchez le drift en sortie. Les débris signalés laissent deux voies libres. Certaines marques FLD indiquent une route que la carte ne connaît pas encore.</p><table><thead><tr><th>Action</th><th>Clavier</th><th>Tactile</th></tr></thead><tbody><tr><td>Direction</td><td>← → / Q A D</td><td>Pouce gauche / boutons</td></tr><tr><td>Frein</td><td>↓ / S</td><td>FREIN</td></tr><tr><td>Drift</td><td>Espace + direction</td><td>DRIFT + pouce gauche</td></tr><tr><td>Nitro</td><td>Majuscule</td><td>NITRO</td></tr><tr><td>Pause</td><td>P / Échap</td><td>Ⅱ</td></tr></tbody></table><p>Manette standard, stick gauche pour tourner, LT pour freiner, X pour le drift, A pour la nitro et Menu pour la pause.</p><p>Le drift conserve votre glisse et recharge la nitro. Relâchez-le pour reprendre l’adhérence. Gardez une réserve pour décrocher les poursuivants. Les véhicules banalisés roulent parmi les civils : leurs feux bleus révèlent la douane et font monter la pression. Leurs attaques commencent après une phase d’approche.</p><p>Résistance à zéro : véhicule saisi. Immobilisé sous 3 m/s avec deux douaniers proches : quatre secondes pour repartir. Une collision seule ne vous arrête pas. Une victoire donne un rang C à S selon le score et la résistance ; les passages au ras, échappées et drifts propres rapportent des points, avec des bonus plafonnés.</p><p>Deux contacts suffisent : direction à gauche, une action à droite. RÉGLAGES permet les boutons et la sensibilité, ainsi que la coupure du moteur sans retirer musique, sirènes et autres bruitages. Le portrait reste jouable. Activez le son explicitement ; quitter l’onglet met en pause et exige une reprise.</p><button class="primary">COMPRIS ↗</button></form></dialog>
+<dialog id="instructions" aria-labelledby="instructionsTitle"><form method="dialog"><button class="close" aria-label="Fermer les commandes">FERMER ×</button><div class="eyebrow">AVANT DE DISPARAÎTRE</div><h2 id="instructionsTitle">PRENEZ<br>LE VOLANT.</h2><p>L’accélération est automatique après le décompte. Pilotez au moins une seconde pour valider la course. Passez par l’ouverture de chaque barrage. Le signal indique le côté ouvert à l’écran.</p><p>Les courbes demandent d’anticiper : freinez avant le virage, relâchez le drift en sortie. Les débris signalés laissent deux voies libres. Certaines marques FLD indiquent une route que la carte ne connaît pas encore.</p><table><thead><tr><th>Action</th><th>Clavier</th><th>Tactile</th></tr></thead><tbody><tr><td>Direction</td><td>← → / Q A D</td><td>Pouce gauche / boutons</td></tr><tr><td>Frein</td><td>↓ / S</td><td>FREIN</td></tr><tr><td>Drift</td><td>Espace + direction</td><td>DRIFT + pouce gauche</td></tr><tr><td>Nitro</td><td>Majuscule</td><td>NITRO</td></tr><tr><td>Pause</td><td>P / Échap</td><td>Ⅱ</td></tr></tbody></table><p>Manette standard, stick gauche pour tourner, LT pour freiner, X pour le drift, A pour la nitro et Menu pour la pause.</p><p><b>NITRO / Une tape</b> lance la poussée. Retapez au passage du repère dans la zone bleue marquée « TAPEZ MAINTENANT » pour la Perfect Nitro. Elle dure plus longtemps et renforce l’adhérence.</p>
+<p><b>Deux tapes rapides</b> donnent l’Overdrive. Si la réserve est pleine à la première tape, c’est le Collapse. Il écarte les véhicules, même la douane. Un barrage vous arrête toujours dans votre élan. Freinez pour couper la poussée.</p>
+<p><b>À l’impact</b> rattrapez une patrouille à pleine vitesse sous Perfect ou Overdrive pour la neutraliser. Les chocs sur le trafic civil ne rapportent rien. Seules les patrouilles comptent pour la maîtrise.</p>
+<p>La nitro se réarme à 22. Hors poussée, le drift et les passages au ras accélèrent la recharge. Les véhicules banalisés roulent parmi les civils : leurs feux bleus révèlent la douane et font monter la pression. Leurs attaques commencent après une phase d’approche.</p><p>Résistance à zéro : véhicule saisi. Immobilisé sous 3 m/s avec deux douaniers proches : quatre secondes pour repartir. Une collision seule ne vous arrête pas. Une victoire donne un rang C à S selon le score et la résistance ; les passages au ras, échappées et drifts propres rapportent des points, avec des bonus plafonnés.</p><p>Deux contacts suffisent : direction à gauche, une action à droite. RÉGLAGES permet les boutons et la sensibilité, ainsi que la coupure du moteur sans retirer musique, sirènes et autres bruitages. Le portrait reste jouable. Activez le son explicitement ; quitter l’onglet met en pause et exige une reprise.</p><button class="primary">COMPRIS ↗</button></form></dialog>
 <dialog id="preferences" aria-labelledby="preferencesTitle"><form method="dialog"><button class="close" aria-label="Fermer les réglages">FERMER ×</button><div class="eyebrow">SWAGISTAN NETWORK / RÉCEPTEUR</div><h2 id="preferencesTitle">À VOTRE<br>MESURE.</h2>
  <p id="audioStatus">Le son reste silencieux jusqu’à votre activation avec SON.</p>
  <label class="setting" for="masterVolume">VOLUME GÉNÉRAL <input id="masterVolume" type="range" min="0" max="100" step="1"></label>

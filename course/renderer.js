@@ -8,6 +8,7 @@ import {createFleetVehicle} from './fleet.js?v=fld-route-003';
 import {createVehicle,animateVehicle} from './models.js?v=fld-route-003';
 import {asphaltMaterial,industrialMaterial,facadeMaterial,surface,environmentTexture,softTexture} from './materials.js?v=fld-route-003';
 import {createDrivingEffects} from './effects.js?v=fld-route-003';
+import {createImpactView} from './impact-view.js?v=genesis-7a';
 import {industrialDetail,tunnelDetail,lightPool,borderDetail,openDetail,controlDetail} from './scenery.js?v=fld-route-003';
 import {createDigitalSky} from './sky.js?v=fld-route-003';
 import {createQuality} from './quality.js?v=fld-route-003';
@@ -287,11 +288,13 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
   let trafficVariant=0;
   const traffic = Array.from({length: 7}, () => { const c = car('traffic',Math.floor(trafficVariant++)); scene.add(c); return c; });
   const effects=createDrivingEffects(scene,reduced);
+  const impacts=createImpactView(scene);
   const shortcutScenery=createShortcutScenery(scene),debrisScenery=createDebrisScenery(scene);
   let initialized=false, showroom=false;
   const glow=new T.PointLight('#956bf1',10,12,2);scene.add(glow);
   const headPool=new T.Group();scene.add(headPool);const headWash=lightPool(headPool,'#dce7ff',5,13);headWash.material.opacity=.2;
   const aim = new T.Vector3(), desired = new T.Vector3();
+  const flashPosition=new T.Vector3(),flashColor=new T.Color('#ff9f3c');
   function resize() { const w = globalThis.visualViewport?.width||innerWidth, h = globalThis.visualViewport?.height||innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize);globalThis.visualViewport?.addEventListener('resize',resize); resize();
   function reportAppearance(){if(canvas.dataset){canvas.dataset.vehicle=player.userData.skin;canvas.dataset.model=player.userData.model;canvas.dataset.patrols=cops.map(c=>c.userData.skin||c.userData.kind).join(',');}}
@@ -322,15 +325,16 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
         m.userData.blue.visible = c.active&&(reduced || Math.sin(r.time * 6 + i) > 0); m.userData.red.visible = c.active&&(reduced || !m.userData.blue.visible);
       }
       for (let i = 0; i < traffic.length; i++) { const t = r.traffic[i]; traffic[i].visible = t.s > r.s - 70 && t.s < r.s + 300 && !ending; positionOn(traffic[i], t.s, t.x);animateVehicle(traffic[i],{...r,speed:t.speed,steer:t.steer,boosting:false},r.state==='RACE'?Math.min(elapsed,.05):0);if(traffic[i].visible&&traffic[i].userData.prototype)setVehicleDetail(traffic[i],Math.abs(t.s-r.s)>(quality.level===0?55:85)); }
+      const impact=impacts.update(r,player,cops,traffic,quality.level,reduced,camera.aspect);
       for (const {s:start,g} of chunks){g.visible=start>s-160&&start<s+(quality.level===0?300:380);if(g.visible)setLandscapeDetail(g,start,s,quality.level===0);}
       barriers.forEach(g => { g.visible = Math.abs(g.userData.s-s)<(quality.level===0?300:450) && !ending; });
       shortcutScenery.update(r,quality.level===0);debrisScenery.update(r);
       const routeScale=r.branch?(SHORTCUT.exit-SHORTCUT.entry)/SHORTCUT.length:1;
       const chase=!!r.drive&&!ending;
       const chaseDistance=chase?9.6+Math.min(1,r.speed/64):10.5+Math.min(2,r.speed/34)+(r.boosting?1:0);
-      const behind = driveSample(Math.max(0, s-chaseDistance*routeScale), lateral*.62,r.branch);
-      desired.set(behind.x, behind.y + 4.3, behind.z);
-      const ahead = driveSample(s + 24*routeScale, lateral * .7,r.branch); aim.set(ahead.x, ahead.y + 1.1, ahead.z);
+      const behind = driveSample(Math.max(0, s-chaseDistance*routeScale), lateral*.62+impact.slide,r.branch);
+      desired.set(behind.x, behind.y + 4.3+impact.lift, behind.z);
+      const ahead = driveSample(s + 24*routeScale, lateral * .7+impact.slide*.26,r.branch); aim.set(ahead.x, ahead.y + 1.1, ahead.z);
       // At the starting line the mathematical road starts at zero: extend behind it.
       if (s < 15) { const start = sample(0); desired.set(player.position.x - Math.sin(start.angle) * 10.5, player.position.y + 4.3, player.position.z - Math.cos(start.angle) * 10.5); }
       if (love && r.cinematic > 5) {
@@ -367,7 +371,7 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
       if (!reduced && r.state === 'RACE') camera.position.x += Math.sin(r.time * 70) * r.impact * .12;
       camera.lookAt(aim);
       const speedFov=chase&&!reduced?T.MathUtils.lerp(58,64,Math.min(1,r.speed/64)):62;
-      const targetFov=carShot?62+(carShot.fov-62)*carShot.blend:speedFov+(r.boosting&&!reduced?4:0);
+      const targetFov=carShot?62+(carShot.fov-62)*carShot.blend:speedFov+(r.boosting&&!reduced?4:0)+impact.fov;
       const fov=carShot&&r.state!=='PAUSE'?targetFov:camera.fov+(targetFov-camera.fov)*(1-Math.exp(-renderDelta*4));
       if (!menu && camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
       player.visible=!drive||player.position.distanceTo(camera.position)<1800;
@@ -381,6 +385,20 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
       if(r.reality==='day'){
         glow.color.set('#deeaff');
         glow.intensity=menu?7:4;
+      }
+      if(chase&&r.boosting&&r.propulsion?.mode==='collapse'){
+        glow.position.copy(player.position);glow.position.y+=.86;
+        glow.position.x-=Math.sin(player.rotation.y)*2.65;
+        glow.position.z-=Math.cos(player.rotation.y)*2.65;
+        glow.intensity=reduced?10:21;
+        glow.color.set('#c3ff40');
+      }
+      if(impact.flare>0){
+        // Redirect the existing point light. No extra light or shader variant.
+        flashPosition.set(impact.slide,.95,2.1).applyQuaternion(player.quaternion).add(player.position);
+        glow.position.lerp(flashPosition,impact.flare);
+        glow.intensity+=impact.flare*25;
+        glow.color.lerp(flashColor,impact.flare);
       }
       moon.position.set(camera.position.x-190,camera.position.y+180,camera.position.z+500);
       effects.setReduced(reduced||quality.level===0);effects.update(r,camera);
@@ -410,7 +428,7 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
       appearance={...next};reportAppearance();
     },
     setRims(enabled) {setMasteryRims(player,enabled);setMasteryRims(waitingCar,enabled);},
-    reset() { initialized = false; effects.clear();oculaire.reset();victoryTail.reset();victoryInspection=null;victoryRoad.setVisible(false);player.visible=true;stranger.visible=true;for(const vehicle of [...traffic,...cops])resetRoadPrototype(vehicle);stranger.position.set(-2,0,-1);playerPerson.visible=false; },
+    reset() { initialized = false; effects.clear();impacts.reset();oculaire.reset();victoryTail.reset();victoryInspection=null;victoryRoad.setVisible(false);player.visible=true;stranger.visible=true;for(const vehicle of [...traffic,...cops])resetRoadPrototype(vehicle);stranger.position.set(-2,0,-1);playerPerson.visible=false; },
     configure(settings) {reduced=settings.reduced;sky.setReduced(reduced);oculaire.setReduced(reduced);quality.setMode(settings.quality);renderer.setPixelRatio(Math.min(devicePixelRatio||1,quality.ratio));resize();},
     get metrics(){
       const draw=renderer.info.render;
@@ -423,7 +441,7 @@ export function createRenderer(canvas, reduced = false, makeRenderer = options =
     inspectHead(angle=null){inspectionAngle=Number.isFinite(angle)?angle:null;},
     inspectOculaire() {return oculaire.inspect(inspectionAngle===null?camera:inspectionCamera);},
     inspectVictory(){return victoryInspection?structuredClone(victoryInspection):null;},
-    dispose() { removeEventListener('resize', resize);globalThis.visualViewport?.removeEventListener('resize',resize);for(const chunk of chunks)releaseChunk(chunk.g);transit.dispose();approach.dispose();road.dispose();apron.traverse(o=>{if(o.isInstancedMesh)o.dispose();});sky.dispose();effects.dispose();shortcutScenery.dispose();debrisScenery.dispose();victoryRoad.dispose();oculaire.dispose();renderer.dispose(); },
+    dispose() { removeEventListener('resize', resize);globalThis.visualViewport?.removeEventListener('resize',resize);for(const chunk of chunks)releaseChunk(chunk.g);transit.dispose();approach.dispose();road.dispose();apron.traverse(o=>{if(o.isInstancedMesh)o.dispose();});sky.dispose();effects.dispose();impacts.dispose();shortcutScenery.dispose();debrisScenery.dispose();victoryRoad.dispose();oculaire.dispose();renderer.dispose(); },
     info: renderer.info
   };
 }

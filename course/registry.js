@@ -1,12 +1,12 @@
 import {CATALOG,RARE_LABEL,recordKey} from './career.js?v=fld-route-003';
-import {formatTime} from './results.js?v=fld-route-003';
+import {formatTime} from './results.js?v=genesis-7a';
 
 const $=id=>document.getElementById(id);
 const money=n=>n.toLocaleString('fr-FR')+' FL$';
 export function createRegistry(career){
   function recordLabel(drive){
     const record=career.data.records[recordKey(drive)];
-    return record?'RECORD · '+formatTime(record.time)+' / '+record.score+' PTS':'TRANSIT 01 / AUCUNE ARRIVÉE';
+    return record?'RECORD · '+formatTime(record.time)+' / '+record.score+' PTS':'TRANSIT 02 / AUCUNE ARRIVÉE';
   }
   function refresh(){
     const p=career.refresh(),car=p.cars[p.model];

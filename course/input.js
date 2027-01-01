@@ -4,7 +4,7 @@ export function analogValue(displacement,radius=52,sensitivity=1){
   const v=(amount-.06)/.94;
   return Math.max(-1,Math.min(1,Math.sign(displacement)*(.7*v+.3*v*v)*sensitivity));
 }
-export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
+export function createInput(root,togglePause,preferences=()=>({sensitivity:1}),onNitro,onCancel){
   const keys=new Set(),pointers=new Map(),buttons=[...root.querySelectorAll('[data-control]')];
   const pad=root.querySelector?.('[data-steering-pad]');
   let analog=0,analogPointer=null;
@@ -18,6 +18,7 @@ export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
   }
   const down=e=>{
     if(!codes.has(e.code)||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.closest?.('dialog[open]'))return;
+    if(e.code.startsWith('Shift')&&!e.repeat&&!keys.has('ShiftLeft')&&!keys.has('ShiftRight'))onNitro?.(e.timeStamp);
     e.preventDefault();if(e.code==='KeyP'||e.code==='Escape'){if(!e.repeat)togglePause();return;}keys.add(e.code);
   };
   const up=e=>keys.delete(e.code);
@@ -25,8 +26,16 @@ export function createInput(root,togglePause,preferences=()=>({sensitivity:1})){
   const listeners=[];
   function on(element,name,callback){element.addEventListener(name,callback);listeners.push([element,name,callback]);}
   for(const button of buttons){
-    on(button,'pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);pointers.set(e.pointerId,button.dataset.control);button.classList.add('held');});
-    const release=e=>{pointers.delete(e.pointerId);if(![...pointers.values()].includes(button.dataset.control))button.classList.remove('held');};
+    on(button,'pointerdown',e=>{
+      if(e.button>0)return;
+      e.preventDefault();button.setPointerCapture(e.pointerId);
+      if(button.dataset.control==='nitro'&&![...pointers.values()].includes('nitro'))onNitro?.(e.timeStamp);
+      pointers.set(e.pointerId,button.dataset.control);button.classList.add('held');
+    });
+    if(button.dataset.control==='nitro')on(button,'click',e=>{if(e.detail===0)onNitro?.(e.timeStamp);});
+    const release=e=>{
+      if(e.type!=='pointerup'&&pointers.get(e.pointerId)==='nitro')onCancel?.();
+      pointers.delete(e.pointerId);if(![...pointers.values()].includes(button.dataset.control))button.classList.remove('held');};
     for(const name of ['pointerup','pointercancel','lostpointercapture'])on(button,name,release);
   }
   if(pad){

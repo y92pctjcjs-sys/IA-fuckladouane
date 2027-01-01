@@ -45,15 +45,16 @@ test('score image uses the exact result and grades never turn a defeat into a vi
  assert.ok(texts.includes('SWAGISTAN.'));assert.ok(texts.includes(result.score.toLocaleString('fr-FR')));assert.ok(texts.includes('4:17.31'));assert.ok(texts.includes('82 %'));assert.ok(texts.includes('9'));assert.ok(texts.includes('4'));
  assert.equal(formatTime(59.999),'1:00.00');assert.equal(formatTime(0),'0:00.00');assert.equal(formatTime(240),'4:00.00');
 });
-test('the victory entry refreshes changed modules without invalidating the stable V4 world',()=>{
- const html=readFileSync(new URL('../../course.html',import.meta.url),'utf8');assert.match(html,/course\/boot\.js\?v=oculaire-victory-006/);assert.match(html,/course\/style\.css\?v=fld-route-003/);
- const changed=new Set(['main.js','renderer.js','simulation.js','audio.js','victory-drive.js','victory-road.js']);
+test('the Genesis entry refreshes changed modules without invalidating the stable V4 world',()=>{
+ const html=readFileSync(new URL('../../course.html',import.meta.url),'utf8');assert.match(html,/course\/boot\.js\?v=genesis-7a/);assert.match(html,/course\/style\.css\?v=fld-route-003/);
+ const genesis=new Set(['controller.js','main.js','renderer.js','simulation.js','audio.js','input.js','pursuit.js','results.js','contacts.js','propulsion.js','impact-view.js','nitro-hud.js']);
+ const changed=new Set(['victory-drive.js','victory-road.js']);
  const seen=new Set(),visit=path=>{
   if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
   for(const match of source.matchAll(/'\.\/([^']+\.js(?:\?[^']+)?)'/g)){
    if(match[1].startsWith('vendor/')||match[1].startsWith('assets/')||path.startsWith('championship/'))continue;
    const file=match[1].split('?')[0];
-   const version=['championship/save.js','mastery-rims.js'].includes(file) ? 'motor-club-3' : changed.has(file) ? 'oculaire-victory-006' : 'fld-route-003';
+   const version=genesis.has(file)?'genesis-7a':['championship/save.js','mastery-rims.js'].includes(file) ? 'motor-club-3' : changed.has(file) ? 'oculaire-victory-006' : 'fld-route-003';
    assert.ok(match[1].endsWith('?v='+version),`${path} must not request a stale ${match[1]}`);visit(match[1].split('?')[0]);
   }
  };

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {attachController} from './controller.js?v=fld-route-003';
+import {attachController} from './controller.js?v=genesis-7a';
 import {brandReady} from './vehicle-livery.js?v=fld-route-003';
 import {createFleetVehicle} from './fleet.js?v=fld-route-003';
 import {createCareer,CATALOG,PRICES} from './career.js?v=fld-route-003';

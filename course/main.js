@@ -1,20 +1,23 @@
-import {attachController} from './controller.js?v=fld-route-003';
+import {createNitroHud} from './nitro-hud.js?v=genesis-7a';
+import {queueNitro,interruptGesture} from './propulsion.js?v=genesis-7a';
+import {attachController} from './controller.js?v=genesis-7a';
 import {createCareer} from './career.js?v=fld-route-003';
 import {createRegistry} from './registry.js?v=fld-route-003';
 import {PORTAL_S} from './powertrain.js?v=fld-route-003';
 import {createChampionshipSave} from './championship/save.js?v=motor-club-3';
 import {victoryPose} from './victory-drive.js?v=oculaire-victory-006';
-import {configureRace,createRace,createClock,start,pause,resume} from './simulation.js?v=oculaire-victory-006';
-import {createRenderer} from './renderer.js?v=oculaire-victory-006';
-import {createInput} from './input.js?v=fld-route-003';
-import {createAudio} from './audio.js?v=oculaire-victory-006';
+import {configureRace,createRace,createClock,start,pause,resume} from './simulation.js?v=genesis-7a';
+import {createRenderer} from './renderer.js?v=genesis-7a';
+import {createInput} from './input.js?v=genesis-7a';
+import {createAudio} from './audio.js?v=genesis-7a';
 import {createSave,createPreferences} from './storage.js?v=fld-route-003';
 import {LENGTH,STAGES,SECTORS,sectorAt,blockadeAhead,beatAt,screenSide} from './track.js?v=fld-route-003';
-import {formatTime,resultBadge,createScoreCard} from './results.js?v=fld-route-003';
+import {formatTime,resultBadge,createScoreCard} from './results.js?v=genesis-7a';
 import {createAppearance} from './vehicle-skins.js?v=fld-route-003';
 import {createAtlasDialog} from './atlas-dialog.js?v=fld-route-003';
 import {SHORTCUT,debrisAhead} from './route-options.js?v=fld-route-003';
 const $=id=>document.getElementById(id);
+const paintNitro=createNitroHud($);
 const atlas=createAtlasDialog($('routeAtlas'),$('atlasFrame'));
 let storage;try{storage=localStorage;}catch{storage=null;}
 const save=createSave(storage),preferences=createPreferences(storage),systemMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -29,9 +32,17 @@ refreshRims();
 let race=configureRace(createRace(),initial),ticket,clock,recorded,previousState,frame,lastTime=0,lastHud=0;
 let proofURL=null,proofFile=null,proofResult=null;
 const audio=createAudio(()=>{pause(race);input.clear();$('audioStatus').textContent='Audio interrompu par l’appareil. Reprenez explicitement la course pour le réactiver.';paintState();});
-const physical=createInput($('controls'),togglePause,()=>preferences.data);
-const pad=attachController(()=>race.state,togglePause);
-const input={clear(){physical.clear();pad.clear();},read:()=>pad.merge(physical.read())};
+function pressNitro(stamp){
+  const now=performance.now();
+  // Some engines deliver epoch-based DOM timestamps.
+  queueNitro(race,Number.isFinite(stamp)&&Math.abs(stamp-now)<60000?stamp:now);
+}
+const physical=createInput($('controls'),togglePause,()=>preferences.data,pressNitro,()=>interruptGesture(race));
+const pad=attachController(()=>race.state,togglePause,null,pressNitro);
+const input={
+  clear(){interruptGesture(race);physical.clear();pad.clear();},
+  read(){const axes=pad.merge(physical.read());axes.nitro=false;return axes;}
+};
 clock=createClock(race,input.read);
 for(const stage of STAGES.slice(1)){const marker=document.createElement('b');marker.style.left=`${stage.start/LENGTH*100}%`;$('routeTrack').append(marker);}
 function settings(){
@@ -97,13 +108,14 @@ function prepareProof(r){
 }
 function showResult(){
  const r=race.result,pts=r.scoreBreakdown;
+ $('combatResult').textContent=`${r.perfects} PERFECT  /  ${r.collapses} COLLAPSE  /  DOUANE HORS SERVICE ×${r.customsDown}`;
  $('breakdown').textContent=`Base ${pts.base} · résistance +${pts.health} · frôlements +${pts.nearMisses} · échappées +${pts.escapes} · drift +${pts.drift} · temps ${pts.time}`;
  $('resultKicker').textContent=r.won?'SWAGISTAN / ORIGINE RETROUVÉE':'DOSSIER DE SAISIE / FIN DE TRAJET';
  $('resultTitle').innerHTML=r.ending==='love'?'QUELQU’UN.<br>POUR UNE FOIS.':r.won?'MADE IN<br>SWAGISTAN.':'INTERCEPTÉ.';
  $('resultShortcut').hidden=!r.shortcut;$('resultShortcut').textContent=r.shortcut?(r.shortcutMetres?`LISIÈRE 89 / ${Math.round(r.shortcutMetres)} M DE DÉTOUR ÉVITÉS`:'LISIÈRE 89 / PASSAGE DÉCOUVERT'):'';
  $('resultCopy').textContent=r.ending==='love'?'Après le contrôle, quelqu’un. Aucun frais de douane sur ça.':r.won?'Origine retrouvée. La douane reste de l’autre côté.':`${r.reason}. La douane a votre voiture. Pas votre prochain essai.`;
  $('resultTime').textContent=formatTime(r.time);$('resultScore').textContent=r.score.toLocaleString('fr-FR');$('resultHealth').textContent=`${Math.round(r.health)}%`;$('resultDrifts').textContent=r.drifts;
- const badge=resultBadge(r);$('resultRank').textContent=badge.rank;$('resultBadge').textContent=badge.title;$('resultRules').textContent=`TRANSIT 01 / 13 KM / B${r.level}`;
+ const badge=resultBadge(r);$('resultRank').textContent=badge.rank;$('resultBadge').textContent=badge.title;$('resultRules').textContent=`TRANSIT 02 / 13 KM / B${r.level}`;
  $('resultNearMisses').textContent=r.nearMisses||0;$('resultEscapes').textContent=r.escapes||0;
  $('proof').hidden=!r.won;$('proofStatus').hidden=!r.won;prepareProof(r);
  $('bestResult').textContent=recordLabel();$('souvenir').hidden=!(save.data.love||career.data.love);
@@ -122,8 +134,8 @@ function paintState(){
  if(['RESULTS','PAUSE'].includes(state))audio.suspend();previousState=state;
 }
 function hud(){
- $('speed').textContent=Math.round(race.speed*3.6).toString().padStart(3,'0');$('nitro').value=race.nitro;$('health').value=race.health;$('pressure').value=race.pressure;
- $('nitroValue').textContent=Math.round(race.nitro);$('healthValue').textContent=Math.round(race.health);$('pressureValue').textContent=`${Math.round(race.pressure)}%`;
+ $('speed').textContent=Math.round(race.speed*3.6).toString().padStart(3,'0');$('health').value=race.health;$('pressure').value=race.pressure;
+ $('healthValue').textContent=Math.round(race.health);$('pressureValue').textContent=`${Math.round(race.pressure)}%`;
  const rear=race.cops.filter(c=>!race.branch&&c.active&&race.s-c.s>-6&&race.s-c.s<75);
  for(const [i,c] of race.cops.entries()){
   const dot=$(`copDot${i}`);dot.hidden=!rear.includes(c);
@@ -136,13 +148,17 @@ function hud(){
  $('remaining').textContent=`SWAGISTAN / ${Math.max(0,(LENGTH-race.s)/1000).toFixed(1).replace('.',',')} KM`;
  const row=race.branch?null:blockadeAhead(race.s,race.speed),debris=debrisAhead(race),direction=row?screenSide(row.gap):'';
  const beat=beatAt(race.s),showBeat=race.s-beat.s<130&&race.s>100;
- const firstDrive=race.state==='RACE'&&race.time<5?'ACCÉLÉRATION AUTO · DIRECTION À GAUCHE · FREIN À DROITE':'';
+ const firstDrive=race.state==='RACE'&&race.time<4&&!race.boosting?'DOUANE EN VUE  /  ×2 NITRO':'';
+ const impactNotice=race.time-race.lastTakedown<1.6?(race.lastKind==='cop'
+   ?(race.customsDown%2?'DOUANE HORS SERVICE  /  DOSSIER INTACT':'PATROUILLE CLASSÉE SANS SUITE')
+   :'VOIE DÉGAGÉE'):'';
+ const burst=race.propulsion.mode==='collapse';
  const notice=race.s>PORTAL_S-240&&race.s<PORTAL_S?'MIROIR OUVERT / TRAVERSEZ':
    race.s>=PORTAL_S&&race.s<PORTAL_S+125?'NUIT ACCORDÉE · CHAUSSÉE HUMIDE':
    race.s>7790&&race.s<7990?'AVERSE / FREINEZ PLUS TÔT':'';
  const revealed=race.time-race.lastRevealTime<4;
  $('alert').classList.toggle('undercover-alert',revealed&&!row);
- $('alert').textContent=race.capture>.15?`ENCERCLÉ / REPARTEZ AVANT ${Math.ceil(4-race.capture)} S`:row?`BARRAGE ${Math.ceil((row.s-race.s)/10)*10} M / OUVERTURE ${direction}`:debris?`DÉBRIS ${Math.ceil((debris.s-race.s)/10)*10} M / ${debris.x>0?'PASSER À DROITE':debris.x<0?'PASSER À GAUCHE':'GAUCHE OU DROITE'}`:revealed?'VÉHICULE BANALISÉ / DOUANE À BORD':race.branch&&race.s-SHORTCUT.entry<220?'LISIÈRE 89 / PASSAGE TROUVÉ':race.branch&&SHORTCUT.exit-race.s<210?'RACCORDEMENT / ROUTE PRINCIPALE':race.drifting?'DRIFT / NITRO EN RECHARGE':notice||firstDrive|| (showBeat?beat.label:'');
+ $('alert').textContent=race.capture>.15?`ENCERCLÉ / REPARTEZ AVANT ${Math.ceil(4-race.capture)} S`:row?`BARRAGE ${Math.ceil((row.s-race.s)/10)*10} M / OUVERTURE ${direction}`:debris?`DÉBRIS ${Math.ceil((debris.s-race.s)/10)*10} M / ${debris.x>0?'PASSER À DROITE':debris.x<0?'PASSER À GAUCHE':'GAUCHE OU DROITE'}`:impactNotice?impactNotice:revealed?'VÉHICULE BANALISÉ / DOUANE À BORD':race.branch&&race.s-SHORTCUT.entry<220?'LISIÈRE 89 / PASSAGE TROUVÉ':race.branch&&SHORTCUT.exit-race.s<210?'RACCORDEMENT / ROUTE PRINCIPALE':burst?'EFFONDREMENT ADMINISTRATIF':race.drifting&&!race.boosting?'DRIFT / NITRO EN RECHARGE':notice||firstDrive|| (showBeat?beat.label:'');
  if(race.state==='COUNTDOWN')$('countdown').textContent=Math.max(1,Math.ceil(race.countdown));
  if(['ARRIVAL','INTERCEPTION'].includes(race.state)){
   const t=race.cinematic,love=race.result.ending==='love',departure=victoryPose(race);
@@ -156,7 +172,8 @@ function hud(){
 }
 function animate(now){
  pad.poll();
- const delta=lastTime?Math.min(.25,(now-lastTime)/1000):0;lastTime=now;clock.advance(delta);if(previousState!==race.state)paintState();
+ const delta=lastTime?Math.min(.25,(now-lastTime)/1000):0;lastTime=now;clock.advance(delta,now);if(previousState!==race.state)paintState();
+ if(race.state==='RACE')paintNitro(race);
  renderer.render(race,delta);audio.update(race);if(now-lastHud>75){hud();lastHud=now;}frame=requestAnimationFrame(animate);
 }
 function hide(){pause(race);input.clear();audio.suspend();paintState();cancelAnimationFrame(frame);frame=null;lastTime=0;}

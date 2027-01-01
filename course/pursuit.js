@@ -1,3 +1,4 @@
+import {retired} from './contacts.js?v=genesis-7a';
 import {LENGTH, BLOCKADES, pressureAt} from './track.js?v=fld-route-003';
 
 import {SHORTCUT,DEBRIS,merging} from './route-options.js?v=fld-route-003';
@@ -50,6 +51,18 @@ export function updatePursuit(r,dt,warning,hit,overlaps) {
   r.heatKick=Math.max(0,r.heatKick-dt*4.5);
   for(let i=0;i<r.cops.length;i++) {
     const c=r.cops[i];let gap=r.s-c.s;
+    if(retired(r,c))continue;
+    if(c.phase==='escort'){
+      // The blue patrol is visible from the line. It rolls straight and
+      // yields to a driver who has not chosen to charge at it.
+      if(r.time<5.4&&gap<4&&c.recover<=0){
+        if(!r.boosting&&r.time>3.6)c.x=Math.max(-4.5,c.x-3.25*dt);
+        c.s+=c.speed*dt;
+        if(Math.abs(gap)<22)close++;
+        continue;
+      }
+      c.phase='approach';
+    }
     if(!c.undercover&&r.s>90)c.active=true;
     if(c.undercover&&!c.active) {
       // The same civilian model and position survive the reveal. No spawn at the player's door.
@@ -84,7 +97,7 @@ export function updatePursuit(r,dt,warning,hit,overlaps) {
     if(Math.abs(gap)<22)close++;
     if(Math.abs(gap)<65)c.engaged=true;
     if(c.engaged&&!c.escaped&&gap>110) {c.escaped=true;r.escapes++;}
-    if(overlaps(r,c)&&hit(r,8,Math.sign(r.x-c.x||c.side)*3,'vehicle',c.speed)) {
+    if(overlaps?.(r,c)&&hit(r,8,Math.sign(r.x-c.x||c.side)*3,'vehicle',c.speed)) {
       c.recover=4.8;c.speed=Math.max(0,c.speed-7);
     }
     // An escaped unmarked car can return later as traffic, always beyond both render limits.

@@ -1,4 +1,4 @@
-import('./main.js?v=oculaire-victory-006').catch(error => {
+import('./main.js?v=genesis-7a').catch(error => {
   console.error('FLD course boot:', error);
   document.querySelectorAll('#overlay .panel').forEach(panel => { panel.hidden = true; });
   document.querySelector('#overlay').hidden = false;

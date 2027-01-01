@@ -8,7 +8,7 @@ export function readPad(pad){
     next:button(13)||button(15)||pad.axes[1]>.6||x>.6,
     prev:button(12)||button(14)||pad.axes[1]<-.6||x<-.6};
 }
-export function attachController(state,togglePause,onInspect){
+export function attachController(state,togglePause,onInspect,onNitro){
   let last=null,index=null,active=null,armed=false;
   function clear(){last=active=null;armed=false;}
   function navigate(action){
@@ -58,6 +58,7 @@ export function attachController(state,togglePause,onInspect){
     if(!dialog&&state()==='GARAGE')onInspect?.(pad.axes[2]||0,pad.axes[3]||0);
     const driving=['RACE','COUNTDOWN','ARRIVAL','INTERCEPTION'].includes(state());
     active=driving&&!dialog?now:null;
+    if(!dialog&&state()==='RACE'&&edge('nitro'))onNitro?.(performance.now());
     if(edge('pause')&&!dialog&&(driving||state()==='PAUSE')){
       togglePause();clear();return;
     }

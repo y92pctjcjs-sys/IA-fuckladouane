@@ -1,7 +1,8 @@
 // Device-only, unverified. One snapshot per mutation, including the inventory
 // and receipt. No balance or record here can be imported as a server result.
 import {LENGTH,ROUTE_ID,BLOCKADES} from './track.js?v=fld-route-003';
-import {TRANSIT_RULES} from './powertrain.js?v=fld-route-003';
+import {MODES} from './propulsion.js?v=genesis-7a';
+import {TRANSIT_RULES,specs} from './powertrain.js?v=fld-route-003';
 
 export const CAREER_KEY='fld.swagistan.transit.v1';
 export const CATALOG=Object.freeze({
@@ -47,7 +48,7 @@ function entry(p,reason,delta,reference=id(),rare=0){
 export function reward(result){
   const gates=result.controlled?Math.min(BLOCKADES.length,result.cleanGates):0;
   const route=75*gates,arrival=result.won&&result.controlled?600:0;
-  const skill=gates?Math.min(300,result.drifts*15+result.escapes*20+result.nearMisses*10):0;
+  const skill=gates?Math.min(300,result.drifts*15+result.escapes*20+result.nearMisses*10+Math.min(120,(result.customsDown||0)*30)):0;
   return {gates,route,arrival,skill,total:route+arrival+skill};
 }
 export const recordKey=({model,level})=>[TRANSIT_RULES,model,level].join('/');
@@ -140,9 +141,9 @@ export function createCareer(storage,locks=globalThis.navigator?.locks){
         if(r?.rules!==TRANSIT_RULES||r.route!==ROUTE_ID||r.model!==session.model||r.level!==session.level||
           typeof r.won!=='boolean'||!Number.isFinite(r.time)||r.time<=0||!Number.isFinite(r.progress)||
           !Number.isFinite(r.distance)||r.distance<0||r.distance>LENGTH+2||r.progress<0||r.progress>LENGTH+2||
-          r.distance>72*r.time+1||Math.abs(r.progress-r.distance)>601||
+          r.distance>(specs(session.model,session.level).boostSpeed+MODES.collapse.extra)*r.time+1||Math.abs(r.progress-r.distance)>601||
           (r.won&&(r.progress<LENGTH||r.crossings!==1||r.health<=0))||
-          ![r.cleanGates,r.drifts,r.escapes,r.nearMisses,r.score].every(count)||
+          ![r.cleanGates,r.drifts,r.escapes,r.nearMisses,r.score,r.customsDown,r.perfects,r.collapses,r.overdrives].every(count)||
           r.score!==Math.max(0,Object.values(r.scoreBreakdown||{}).reduce((a,b)=>a+b,0)))
           return fail('Résultat incompatible. Aucun crédit.');
         p.open=p.open.filter(s=>s.id!==token);

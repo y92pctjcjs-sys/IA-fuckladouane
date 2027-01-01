@@ -1,8 +1,10 @@
+import {installPropulsion,boostTick,interruptGesture,cutBoost,recharge,MODES} from './propulsion.js?v=genesis-7a';
+import {startMotion,resolveContacts,retired} from './contacts.js?v=genesis-7a';
 import {LENGTH,ROUTE_ID,HALF_WIDTH,BLOCKADES,DIMENSIONS,blockadeAhead,screenSteerToRoad} from './track.js?v=fld-route-003';
 import {SHORTCUT,DEBRIS,driveSample,drivingCurvature} from './route-options.js?v=fld-route-003';
 import {drawEnding} from './ending.js?v=fld-route-003';
 import {cinematicDuration} from './victory-drive.js?v=oculaire-victory-006';
-import {createPursuers,updatePursuit,moveCivilian} from './pursuit.js?v=fld-route-003';
+import {createPursuers,updatePursuit,moveCivilian} from './pursuit.js?v=genesis-7a';
 import {specs,advanceConditions,transitResult} from './powertrain.js?v=fld-route-003';
 export const FIXED_DT=1/120;
 export const emptyInput=()=>({steer:0,brake:false,drift:false,nitro:false});
@@ -21,13 +23,19 @@ export function createRace(ending=drawEnding,seed=0xf1d2026){
 export function configureRace(r,{model,level}={}){
   if(r.state!=='MENU')throw new Error('Configuration verrouillée pendant la course');
   r.drive=specs(model,level);
+  installPropulsion(r);
+  r.takedownSerial=0;r.customsDown=0;r.takedownSide=0;r.lastTakedown=-100;r.lastKind='';
   r.weather={rain:0,wetness:0,intensity:.78+.22*(r.seed%97)/96};
   r.reality='day';r.crossings=0;r.distance=0;
   r.controlSeconds=0;r.cleanGates=0;r.gateIndex=0;r.gateClear=false;
   return r;
 }
-export function start(r){if(r.state==='MENU')r.state='COUNTDOWN';}
-export function pause(r){if(['COUNTDOWN','RACE','ARRIVAL','INTERCEPTION'].includes(r.state)){r.previous=r.state;r.state='PAUSE';}}
+export function start(r){
+  if(r.state!=='MENU')return;
+  if(r.drive&&r.cops[0])Object.assign(r.cops[0],{s:55,x:0,speed:18,active:true,phase:'escort'});
+  r.state='COUNTDOWN';
+}
+export function pause(r){if(['COUNTDOWN','RACE','ARRIVAL','INTERCEPTION'].includes(r.state)){interruptGesture(r);r.previous=r.state;r.state='PAUSE';}}
 export function resume(r){if(r.state==='PAUSE'){r.state=r.previous;r.previous=null;}}
 export function finish(r,won,reason=''){
   if(r.state!=='RACE'||r.result)return false;
@@ -37,10 +45,16 @@ export function finish(r,won,reason=''){
   r.result=Object.freeze({won,reason,route:ROUTE_ID,time:r.time,health:r.health,drifts:r.drifts,
     nearMisses:r.nearMisses,escapes:r.escapes,bestChain:r.bestChain,undercoverReveals:r.undercoverReveals,
     shortcut:r.shortcutUsed,shortcutMetres:r.shortcutMetres,debrisHits:r.debrisHits,...scoring,ending:won?r.ending():'caught'});
-  r.state=won?'ARRIVAL':'INTERCEPTION';r.cinematic=0;r.boosting=false;return true;
+  r.state=won?'ARRIVAL':'INTERCEPTION';r.cinematic=0;cutBoost(r);r.boosting=false;return true;
 }
 export function hit(r,damage,impulse=0,kind='impact',otherSpeed=null){
   if(r.state!=='RACE'||r.invulnerable>0)return false;
+  if(r.drive&&kind==='vehicle'){
+    const protection=MODES[r.propulsion.mode]?.damage??1;
+    if(!protection)return false;
+    damage=Math.round(damage*protection);
+  }
+  if(r.drive&&kind==='barrier')cutBoost(r);
   // A parallel brush costs less than striking a slow car at full boost.
   // Keep the full lateral deflection so the player still needs to recover.
   const severity=r.drive&&kind==='vehicle'&&Number.isFinite(otherSpeed)
@@ -72,26 +86,31 @@ function observeGate(r,previousS){
     r.gateClear=false;r.gateIndex++;
   }
 }
-export function step(r,dt,input=emptyInput()){
+export function step(r,dt,input=emptyInput(),nowMs=Infinity){
   if(['MENU','PAUSE','RESULTS'].includes(r.state))return;
   dt=clamp(dt,0,.05);
   if(r.state==='COUNTDOWN'){r.countdown-=dt;if(r.countdown<=0){r.state='RACE';r.countdown=0;}return;}
   if(r.state==='ARRIVAL'||r.state==='INTERCEPTION'){r.cinematic+=dt;if(r.cinematic>=cinematicDuration(r.result))r.state='RESULTS';return;}
+  if(r.drive)startMotion(r);
   r.time+=dt;r.invulnerable=Math.max(0,r.invulnerable-dt);r.impact=Math.max(0,r.impact-dt*2);
   const speedFactor=1-clamp((r.speed-40)/100,0,.22),gripRequest=Boolean(input.drift&&Math.abs(r.steer)>.18&&r.speed>18);
   r.steer+=(screenSteerToRoad(clamp(input.steer,-1,1))-r.steer)*Math.min(1,dt*(input.steer?7.5:9));
   r.driftBlend+=((gripRequest?1:0)-r.driftBlend)*Math.min(1,dt*(gripRequest?7:9));
-  r.drifting=r.driftBlend>.2;if(!input.nitro)r.boostDepleted=false;
-  r.boosting=Boolean(input.nitro&&!r.boostDepleted&&r.nitro>.8&&!input.brake);
+  r.drifting=r.driftBlend>.2;
   const drive=r.drive,wet=r.weather?.wetness??0;
+  const boost=drive?boostTick(r,dt,input,nowMs):null;
+  if(!drive){
+    if(!input.nitro)r.boostDepleted=false;
+    r.boosting=Boolean(input.nitro&&!r.boostDepleted&&r.nitro>.8&&!input.brake);
+  }
   // Braking into a drift must never launch a stopped vehicle.
   const brakeTarget=input.drift&&(!drive||r.speed>=26)?26:0;
-  const targetSpeed=input.brake?brakeTarget:r.boosting?(drive?.boostSpeed??68):(drive?.speed??48);
-  const traction=(drive?.acceleration??10)*(r.boosting?1.8:1)*(1-wet*.08);
+  const targetSpeed=input.brake?brakeTarget:r.boosting?(drive?.boostSpeed??68)+(boost?.extra??0):(drive?.speed??48);
+  const traction=(drive?.acceleration??10)*(boost?.push??(r.boosting?1.8:1))*(1-wet*.08);
   const acceleration=r.speed<targetSpeed?traction:input.brake?(drive?.braking??24)*(1-wet*.18):12;
   r.speed+=clamp(targetSpeed-r.speed,-acceleration*dt,acceleration*dt);
-  r.nitro=clamp(r.nitro+(r.boosting?-26:5)*dt,0,100);if(r.boosting&&r.nitro<=.8)r.boostDepleted=true;
-  const grip=((drive?.grip??6.8)-r.driftBlend*4)*(1-wet*.13);
+  if(!drive){r.nitro=clamp(r.nitro+(r.boosting?-26:5)*dt,0,100);if(r.boosting&&r.nitro<=.8)r.boostDepleted=true;}
+  const grip=((drive?.grip??6.8)-r.driftBlend*4)*(1-wet*.13)*(boost?.grip??1);
   const targetVx=r.steer*((drive?.steering??8.5)+r.driftBlend*2.5)*speedFactor*Math.min(1,r.speed/18);
   r.vx+=(targetVx-r.vx)*Math.min(1,dt*grip);
   r.vx-=drivingCurvature(r)*r.speed*r.speed*dt*(.42+r.driftBlend*.22);
@@ -125,17 +144,19 @@ export function step(r,dt,input=emptyInput()){
   }
   const warning=r.branch?null:blockadeAhead(r.s,r.speed);
   for(const t of r.traffic){
+    if(retired(r,t))continue;
     moveCivilian(r,t,dt);
     if(!r.branch&&Math.abs(r.s-t.s)<6)t.passClearance=Math.min(t.passClearance??Infinity,Math.abs(r.x-t.x));
     if(!r.branch&&t.wasAhead&&!t.passCounted&&r.s-t.s>5){
       t.passCounted=true;const clearance=t.passClearance??Infinity;
-      if(clearance>1.9&&clearance<3.25&&!r.contacts.has(t.id)&&r.speed-t.speed>8){r.nearMisses++;r.chain++;r.bestChain=Math.max(r.bestChain,r.chain);}
+      if(clearance>1.9&&clearance<3.25&&!r.contacts.has(t.id)&&r.speed-t.speed>8){r.nearMisses++;if(drive)recharge(r,8);r.chain++;r.bestChain=Math.max(r.bestChain,r.chain);}
     }
     if(t.s<r.s-110&&r.s<LENGTH-650){t.s=r.s+480+Number(t.id.slice(1))*31;t.passCounted=false;t.passClearance=Infinity;t.wasAhead=true;r.contacts.delete(t.id);}
   }
   const main=driveSample(r.s),driven=driveSample(r.s,0,r.branch),isolated=r.branch&&Math.hypot(main.x-driven.x,main.z-driven.z)>12;
-  const pursuitClose=updatePursuit(r,dt,warning,hit,overlaps),close=isolated?0:pursuitClose;
-  for(let n=0;n<r.obstacles.length+r.traffic.length;n++){
+  const pursuitClose=updatePursuit(r,dt,warning,hit,drive?null:overlaps),close=isolated?0:pursuitClose;
+  if(drive)resolveContacts(r,dt,hit,overlaps);
+  else for(let n=0;n<r.obstacles.length+r.traffic.length;n++){
     const o=n<r.obstacles.length?r.obstacles[n]:r.traffic[n-r.obstacles.length];
     if(r.contacts.has(o.id)||!overlaps(r,o))continue;
     const debris=o.type==='debris',barrier=o.type==='barrier';
@@ -145,14 +166,18 @@ export function step(r,dt,input=emptyInput()){
       if(debris)r.debrisHits++;
     }
   }
-  r.capture=r.speed<3&&close>=2?Math.min(4,r.capture+dt):Math.max(0,r.capture-dt*2);
-  if(r.health<=0)finish(r,false,'VÉHICULE HORS SERVICE');else if(r.capture>=4)finish(r,false,'IMMOBILISÉ ET ENCERCLÉ');else if(r.s>=LENGTH&&r.speed>3)finish(r,true);
+  const encircled=close>=2&&(!drive||r.cops.filter(c=>c.active&&Math.abs(c.s-r.s)<22).length>=2);
+  r.capture=r.speed<3&&encircled?Math.min(4,r.capture+dt):Math.max(0,r.capture-dt*2);
+  if(r.health<=0)finish(r,false,'VÉHICULE HORS SERVICE');else if(r.capture>=4)finish(r,false,'IMMOBILISÉ ET ENCERCLÉ');else if(r.s>=LENGTH&&r.speed>3){
+    if(drive&&r.controlSeconds<1-1e-9)finish(r,false,'TRAJET SANS PILOTE');
+    else finish(r,true);
+  }
 }
 export function createClock(race,input){
   let accumulated=0;
-  return {advance(elapsed){
+  return {advance(elapsed,frameEndMs=Infinity){
     if(['PAUSE','MENU','RESULTS'].includes(race.state)){accumulated=0;return;}
     accumulated+=clamp(elapsed,0,.25);
-    while(accumulated+1e-10>=FIXED_DT){step(race,FIXED_DT,input());accumulated-=FIXED_DT;}
+    while(accumulated+1e-10>=FIXED_DT){accumulated-=FIXED_DT;step(race,FIXED_DT,input(),frameEndMs-accumulated*1000);}
   }};
 }
