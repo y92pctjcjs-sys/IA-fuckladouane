@@ -1,3 +1,4 @@
+import {gate} from './declaration.js';
 import {rampHeight} from './ramp.js';
 import {sample} from './road.js';
 
@@ -207,6 +208,25 @@ export function draw(canvas,r){
           palm(g,x+d*v.k*1.7,v.y,v.k*(s>1100?1.32:.86),-d);
         }
       }
+    }
+    if(s===gate&&s>r.s-1){
+      g.save();g.translate(a.x-3.4*a.k,a.y);g.scale(a.k/40,a.k/40);
+      box(g,'#0c0c19',-150,-227,12,227);
+      box(g,'#081225',-150,-228,248,78);
+      box(g,r.lane===-1?'#e6ff60':'#93f5ff',-145,-223,238,68);
+      g.fillStyle='#071122';g.font='900 23px sans-serif';g.textAlign='center';
+      g.fillText('RIEN À',-25,-196);g.fillText('DÉCLARER',-25,-166);
+      g.restore();
+    }
+    if(r.form&&r.form.s>=s&&r.form.s<s+2){
+      const f=r.form,v=project(f.s,f.picks);
+      g.save();g.translate(v.x+f.x*v.k,v.y-(1.9+.35*sin(f.age*6))*v.k);
+      g.scale(v.k/40,v.k/40);g.rotate(r.reduced?0:.24*sin(f.age*8));
+      box(g,'#fffae5',-41,-62,82,124);
+      box(g,'#09142b',-34,-54,68,12);
+      for(let j=0;j<7;j++)box(g,'#192438',-34,-34+j*9,j%2?54:66,3);
+      g.strokeStyle='#d53539';g.lineWidth=4;g.strokeRect(-25,29,53,21);
+      g.restore();
     }
     if(s>=1840&&s<1890){
       const ay=a.y-rampHeight(s)*a.k,by=b.y-rampHeight(s+2)*b.k;

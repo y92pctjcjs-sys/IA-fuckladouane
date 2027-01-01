@@ -2,6 +2,7 @@ import {installPropulsion,boostTick,cutBoost,interruptGesture,recharge} from '..
 import {specs} from '../powertrain.js';
 import {createCareer,CAREER_KEY} from '../career.js';
 import {sweptContact} from '../contacts.js';
+import {declaration} from './declaration.js';
 import {rampTick} from './ramp.js';
 import {sample,turns} from './road.js';
 
@@ -15,7 +16,7 @@ export function readGarage(storage){
 }
 export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
   const cop={picks:[null,null],type:'cop',s:60,x:3.6,speed:32,active:true};
-  const r={state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
+  const r={stamp:null,form:null,state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
     rampSelected:false,airTime:0,driftMetres:0,height:0,pitch:0,ramp:'ground',airborne:false,landTime:-5,splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
     scrub:0,slideLoss:0,turnDirty:false,releaseAt:null,exitPush:0,grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
     cars:traffic?[cop,{type:'truck',s:310,x:-3.7,speed:19,picks:[0,0]},{type:'truck',s:940,x:3.6,speed:24,picks:[0,0]},{type:'truck',s:440,x:0,speed:14,picks:[1,1]},{type:'truck',s:1090,x:0,speed:14,picks:[1,1]}]:[],
@@ -60,16 +61,18 @@ export function contact(r,normal,wall=true){
   }else r.speed*=.69;
 }
 function trafficTick(r,oldS,oldX){
+  declaration(r,oldS,dt);
   r.draft=0;r.rear=null;
   for(const car of r.cars){
     const before=car.s,prevX=car.x;
     if(car.type==='cop'){
       // A patrol commits at its own fork. The player can decoy it and switch.
       for(let i=0;i<2;i++)if(car.picks[i]===null&&car.s>=forks[i]-78)
-        car.picks[i]=r.picks[i]??1;
+        car.picks[i]=r.form?.picks[i]??r.picks[i]??1;
       const exposed=car.picks[car.s<1100?0:1]===1;
-      car.speed=clamp(39+(r.s-car.s)*.16+(exposed?9:0),24,61);
-      car.x+=clamp((exposed?2.45:3.6)-car.x,-dt*2,dt*2);
+      const target=r.form??r;
+      car.speed=clamp(39+(target.s-car.s)*.16+(exposed?9:0),24,61);
+      car.x+=clamp((r.form?.x??(exposed?2.45:3.6))-car.x,-dt*2,dt*2);
     }
     car.s+=car.speed*dt/sample(car.s,car.picks??r.picks).scale;
     const route=car.picks??r.picks;

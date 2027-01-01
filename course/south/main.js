@@ -1,4 +1,5 @@
 import {start,dt,finish,tick,junction,choose,advice,rampWindow,readGarage} from './drive.js';
+import {declarationCue} from './declaration.js';
 import {draw} from './view.js';
 import {indicator} from '../nitro-hud.js';
 import {controls} from './controls.js';
@@ -109,8 +110,8 @@ function paint(){
     r.airborne?'VOL  '+r.airTime.toFixed(2)+' S':
     r.time-r.landTime<1?'RÉCEPTION  ·  +'+Math.round(r.landingGain*3.6)+' KM/H':
     r.rampSelected&&r.ramp!=='missed'&&r.s>=1610&&r.s<1890?(r.speed<52?'NITRO · 188 KM/H MIN':'RAMPE  '+Math.ceil(1890-r.s)+' M'):
-    r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
-    i>=0?'CHOISIS TA VOIE':r.s>1930?'POSTE EST · '+Math.ceil(finish-r.s)+' M':'';
+    declarationCue(r)|| (r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
+    i>=0?'CHOISIS TA VOIE':r.s>1930?'POSTE EST · '+Math.ceil(finish-r.s)+' M':'');
   $('#cue').classList.toggle('urgent',cue==='FREINE'||cue==='IMPACT');
   put('#brakeLabel',r.drifting?'GLISSE':'FREIN');
   put('#brake small',r.drifting?(cue==='RELÂCHE'?'RELÂCHE':'MAINTIENS'):'MAINTENIR · DRIFT');
@@ -136,7 +137,7 @@ function loop(now){
   if(r.state==='DONE'){
     const delta=records.finish(r);
     const comparison=delta==null?'RÉFÉRENCE DU TRAJET':'ÉCART AU RECORD   '+signed(delta);
-    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+Math.floor(r.driftMetres)+' M DE DÉRIVE   /   '+r.airTime.toFixed(2)+' S EN VOL\n'+comparison,'REJOUER　→');
+    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+Math.floor(r.driftMetres)+' M DE DÉRIVE   /   '+r.airTime.toFixed(2)+' S EN VOL\n'+(r.stamp==='escaped'?'VOTRE DÉCLARATION A PRIS LA FUITE.\n':'')+comparison,'REJOUER　→');
   }else frame=requestAnimationFrame(loop);
 }
 draw($('canvas'),r);
