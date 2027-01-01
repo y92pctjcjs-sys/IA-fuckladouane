@@ -59,3 +59,40 @@ test('South • all routes without boost, default unassisted hits both rails',()
    assert.equal(r.wrecks,manual?0:2-p[0]-p[1]);assert.equal(r.nitroSerial,0);
  }
 });
+
+import {createSplits} from '../south/timing.js';
+test('South • identical route comparison never imports a different car or fork',()=>{
+ const records=createSplits(),r=start();
+ assert.throws(()=>records.finish(r));
+ while(r.state==='RACE')tick(r);
+ assert.equal(records.finish(r),null);assert.equal(r.splits.length,21);
+ assert.equal(records.gap(r),0);r.time+=1;assert.equal(records.finish(r),1);
+ r.picks[1]=1;assert.equal(records.gap(r),null);
+});
+test('South • fresh air, dirty overtakes and separated decks pay nothing',()=>{
+ const r=start({traffic:false,passiveRate:0});
+ r.nitro=0;r.s=650;r.picks[0]=0;
+ r.cars.push({type:'truck',x:0,s:670,speed:14,picks:[1,0]});
+ for(let i=0;i<200;i++)tick(r,true);
+ assert.equal(r.nitro,0);assert.equal(r.hitSerial,0);
+ const a=start({traffic:false,passiveRate:0});a.nitro=0;
+ a.cars.push({type:'truck',x:0,s:41,speed:26});
+ for(let i=0;i<240;i++)tick(a);
+ assert.equal(a.nitro,9);
+ for(let i=0;i<240;i++)tick(a);
+ assert.equal(a.passes,0);assert.equal(a.nitro,9);
+});
+test('South • clean drift earns once on release and cannot farm the straight',()=>{
+ const r=start({passiveRate:0,traffic:false});r.nitro=0;
+ let held=false;
+ while(r.s<710){
+   const a=advice(r);
+   if(a.now&&a.gap>0)held=true;
+   if(a.gap< -38||a.gap>200)held=false;
+   tick(r,held);
+ }
+ assert.equal(r.exits.length,1);assert.ok(r.nitro>=10&&r.nitro<=24);
+ const reserve=r.nitro;
+ for(let i=0;i<60;i++)tick(r,true);
+ assert.equal(r.nitro,reserve);assert.equal(r.drifting,false);
+});

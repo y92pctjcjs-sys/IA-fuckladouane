@@ -12,14 +12,14 @@ export function readGarage(storage){
   const profile=createCareer({getItem:()=>raw,setItem(){}},null).data;
   return {model:profile.model,level:profile.cars[profile.model].level};
 }
-export function start({model='gt',level=0,traffic=true}={}){
+export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
   const cop={type:'cop',s:60,x:3.6,speed:32,active:true};
   const r={state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
-    picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
+    splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
     grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
     cars:traffic?[cop,{type:'truck',s:310,x:-3.7,speed:19,picks:[0,0]},{type:'truck',s:940,x:3.6,speed:24,picks:[0,0]},{type:'truck',s:440,x:0,speed:14,picks:[1,1]},{type:'truck',s:1090,x:0,speed:14,picks:[1,1]}]:[],
     cops:traffic?[cop]:[],playTaunts:false,pressure:0,seed:89};
-  installPropulsion(r);r.propulsion.impulseSeconds=1.85;
+  installPropulsion(r);r.propulsion.impulseSeconds=1.85;r.propulsion.passiveRate=passiveRate;
   return r;
 }
 export function junction(r){
@@ -52,6 +52,7 @@ export function contact(r,normal,wall=true){
   }else r.speed*=.69;
 }
 function trafficTick(r,oldS,oldX){
+  r.draft=0;
   for(const car of r.cars){
     const before=car.s,prevX=car.x;
     if(car.type==='cop'){
@@ -64,6 +65,20 @@ function trafficTick(r,oldS,oldX){
     const here=sample(car.s,r.picks),there=sample(car.s,route);
     const shift=there.x-here.x;
     const touch=Math.abs(there.y-here.y)<2.5&&sweptContact(before-oldS,prevX-oldX+shift,car.s-r.s,car.x-r.x+shift,5,2.1);
+    const gap=car.s-r.s,lateral=Math.abs(car.x-r.x+shift);
+    if(Math.abs(there.y-here.y)<2.5&&r.phase==='DRIVE'){
+      if(gap>9&&gap<42&&lateral<1.6&&r.speed>car.speed&&!r.boosting){
+        const gain=Math.min(9-(car.drafted||0),6*dt);
+        if(gain>0){r.draft=1;recharge(r,gain);car.drafted=(car.drafted||0)+gain}
+      }
+      if(touch)car.dirty=true;
+      if(gap< -5&&!car.passed){
+        car.passed=true;
+        if(!car.dirty&&lateral>2.1&&lateral<3.65&&r.speed>car.speed+3&&!r.boosting){
+          recharge(r,9);r.passes++;r.passTime=r.time;
+        }
+      }
+    }
     if(touch&&!car.touch){contact(r,Math.abs(r.speed-car.speed)*.5,false);car.touch=true}
     if(Math.abs(car.s-r.s)>9||Math.abs(car.x-r.x)>3)car.touch=false;
   }
@@ -115,5 +130,6 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
     recharge(r,gain);r.earned=0;
     r.exits.push({time:r.time,speed:r.speed,x:r.x,s:r.s,gain});
   }
+  if(r.s>=(r.splits.length+1)*100)r.splits.push(r.time);
   if(r.s>=finish){r.state='DONE';r.s=finish}
 }

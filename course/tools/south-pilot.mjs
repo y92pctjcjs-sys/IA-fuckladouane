@@ -1,7 +1,7 @@
 import {start,advice,tick,choose,junction} from '../south/drive.js';
 import {queueNitro} from '../propulsion.js';
 for(const path of ['00','01','10','11'])for(const style of ['idle','brake','drift']){
- const r=start();let fired=0,held=false,peak=0;
+ const r=start({passiveRate:Number(process.argv[2]??1.6)});let fired=0,held=false,peak=0;
  while(r.state==='RACE'&&r.time<100){
    const i=junction(r);if(i>=0)choose(r,+path[i]);
    const a=advice(r);

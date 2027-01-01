@@ -7,6 +7,9 @@ import {CATALOG} from '../career.js';
 
 const $=q=>document.querySelector(q),put=(q,t)=>{const el=$(q);if(el.textContent!==String(t))el.textContent=t};
 const routes=[['FRET','VIADUC'],['SERVICE','EXPRESS']], hints=[['SERRÉ','EXPOSÉ'],['MOUILLÉ','PATROUILLE']];
+import {createSplits} from './timing.js';
+const records=createSplits(),motion=matchMedia('(prefers-reduced-motion: reduce)');
+const signed=g=>(g>0?'+':'')+g.toFixed(2)+' S';
 const garage=readGarage(),audio=createAudio(pause),anchors=new Map(),brakes=new Set();
 let r=start(garage),running=false,last=0,bank=0,reversed=false,frame=0,previous=[];
 put('#report',CATALOG[garage.model].name+'   /   2,1 KM   /   ESSAI LIBRE');
@@ -74,7 +77,10 @@ function pad(){
   previous=keys;
 }
 function paint(){
+  r.reduced=motion.matches;
   draw($('canvas'),r);audio.update(r);
+  const delta=records.gap(r);
+  put('#delta',delta==null?'':signed(delta));
   put('#speed',Math.round(r.speed*3.6));put('time',r.time.toFixed(2)+' S');
   put('#zone',r.s<400?'PORT SUD':r.s<900?routes[0][r.picks[0]]:r.s<1300?'CONTRÔLE':r.s<1800?routes[1][r.picks[1]]:'EST');
   $('#progress i').style.width=100*r.s/finish+'%';
@@ -88,7 +94,10 @@ function paint(){
     r.drifting&&a&&a.gap< -28?'RELÂCHE':r.drifting?'DÉRIVE':a?.now?'FREINE':
     a&&a.gap<Math.max(3*r.speed,a.braking+1.6*r.speed)&&a.gap>0?
     (a.turn.k>0?'DROITE  ':'GAUCHE  ')+Math.round(a.gap)+' M · '+Math.round(a.target*3.6)+' KM/H':
-    r.exits.some(e=>r.time-e.time<1)&&!r.boosting?'RELANCE':i>=0?'CHOISIS TA VOIE':'';
+    r.exits.some(e=>r.time-e.time<1)&&!r.boosting?'RELANCE':
+    r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
+    i>=0?'CHOISIS TA VOIE':r.s>1930?'POSTE EST · '+Math.ceil(finish-r.s)+' M':'';
+  $('#cue').classList.toggle('urgent',cue==='FREINE'||cue==='IMPACT');
   put('#cue',cue);
   const status=indicator(r),active=status.key==='collapse';
   put('#mode',status.key==='armed'?'STANDARD · '+status.label:status.label);
@@ -107,7 +116,9 @@ function loop(now){
   while(bank>=dt){bank-=dt;tick(r,brakes.size>0,now-bank*1000)}
   paint();
   if(r.state==='DONE'){
-    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H','REJOUER　→');
+    const delta=records.finish(r);
+    const comparison=delta==null?'RÉFÉRENCE DU TRAJET':'ÉCART AU RECORD   '+signed(delta);
+    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+comparison,'REJOUER　→');
   }else frame=requestAnimationFrame(loop);
 }
 draw($('canvas'),r);

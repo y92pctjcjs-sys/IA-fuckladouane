@@ -83,7 +83,7 @@ export function boostTick(r,dt,input,nowMs){
   }else if(profile){
     r.nitro=Math.max(0,r.nitro-profile.drain*dt);
     if(!r.nitro)cutBoost(r);
-  }else if(p.mode!=='depleted')recharge(r,5*dt);
+  }else if(p.mode!=='depleted')recharge(r,(p.passiveRate??5)*dt);
   p.elapsed+=dt;
   if(p.mode==='standard'&&p.first!==null&&!p.opened&&p.elapsed*1000>=TIMING.open){
     p.opened=true;cue(r,'window');

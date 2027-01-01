@@ -105,7 +105,7 @@ function vehicle(g,x,y,k,type,r){
   if(!cop){
     g.translate(-turn*.45,0);
     g.transform(1,.06*turn,-turn*.8,1,0,0);
-    if(Math.abs(turn)>.08)for(let i=0;i<10;i++){
+    if(!r.reduced&&Math.abs(turn)>.08)for(let i=0;i<10;i++){
       const t=(r.time*2+i*.1)%1;
       g.globalAlpha=(1-t)*.34;
       oval(g,'#a69bdb',(i%2?1:-1)*(.9+t*.55),-.06+.42*t,.12+.5*t,.07+.22*t);
@@ -126,7 +126,7 @@ function vehicle(g,x,y,k,type,r){
     box(g,'#151326',1.09*d-.1,-.98,.2,.08);
     oval(g,'#79789b',d*.69,-.225,.125,.082);
     oval(g,boost?'#edffff':'#040416',d*.69,-.225,.102,.062);
-    if(cop)box(g,(r.time*9|0)%2===(d>0?1:0)?'#56dfff':'#ff203c',d*.25-.24,-1.41,.48,.12);
+    if(cop)box(g,(r.reduced?0:r.time*9|0)%2===(d>0?1:0)?'#56dfff':'#ff203c',d*.25-.24,-1.41,.48,.12);
   }
   if(!cop){
     box(g,'#09081a',-1.15,-1.04,2.3,.081);
@@ -174,14 +174,14 @@ export function draw(canvas,r){
   g.drawImage(backdrop(canvas,w,h),0,0,w,h);
   const p=r.picks,here=sample(r.s,p),ahead=sample(r.s+13,p);
   const theta=(ahead.x-here.x)/13,tilt=(ahead.y-here.y)/13;
-  const F=Math.min(h*.66,w*1.27)*(r.boosting?.91:1), z=F/Math.min(h*.081,w*.174);
+  const F=Math.min(h*.66,w*1.27)*(r.boosting&&!r.reduced?.91:1), z=F/Math.min(h*.081,w*.174);
   const height=h*.27*z/F;
   const project=(s,route)=>{
     const a=sample(s,route),t=s-r.s,k=F/(t+z);
     return {...a,x:mid+(a.x-here.x-r.x*.82-theta*t)*k,y:horizon+(height+here.y-a.y+tilt*t)*k,k};
   };
   g.save();
-  if(r.impact)g.translate(sin(125*r.time)*3*r.impact,cos(96*r.time)*4*r.impact);
+  if(r.impact&&!r.reduced)g.translate(sin(125*r.time)*3*r.impact,cos(96*r.time)*4*r.impact);
   const other=[p[0]===1?0:1,p[1]===1?0:1],base=Math.floor(r.s/2)*2;
   let b=project(base+304,p);
   for(let s=base+302;s>=base-4;s-=2){
@@ -204,6 +204,20 @@ export function draw(canvas,r){
         }
       }
     }
+    if((s===400||s===1300||s===2100)&&s>=r.s-1){
+      const end=s===2100,idx=s===400?0:1;
+      const names=end?['POSTE EST']:idx?['SERVICE','EXPRESS']:['FRET','VIADUC'];
+      g.save();g.translate(a.x,a.y);g.scale(a.k/40,a.k/40);
+      for(const d of [-1,1])box(g,'#0c0c1a',d*294-6,-241,12,241);
+      box(g,'#0c0c1a',-300,-244,600,57);
+      g.textAlign='center';g.font='900 29px sans-serif';
+      names.forEach((name,j)=>{
+        const x=end?0:j?144:-144,lit=end||(p[idx]??0)===j;
+        box(g,lit?'#e6ff60':'#273254',x-138,-239,276,46);
+        g.fillStyle=lit?'#06081a':'#ffffff';g.fillText(name,x,-205);
+      });
+      g.restore();
+    }
     for(const car of r.cars){
       if(car.s<s||car.s>=s+2||car.s<r.s-2)continue;
       const v=project(car.s,car.picks??p);
@@ -211,13 +225,13 @@ export function draw(canvas,r){
     }
     b=a;
   }
-  if(r.boosting){
+  if(r.boosting&&!r.reduced){
     for(let i=0;i<30;i++){
       const n=(r.time*1.75+i*.137)%1, q=(i%2?1:-1)*w, y=h*(.12+.59*cos(i));
       poly(g,'#8efaff77',mid+n*q,horizon+n*y,mid+(n+.21)*q,horizon+(n+.21)*y,mid+n*q+1,horizon+n*y+1);
     }
   }
   vehicle(g,mid+r.x*.18*F/z,h*.67,F/z,'player',r);
-  if(r.impact)box(g,'rgba(255,87,54,'+(.21*r.impact)+')',0,0,w,h);
+  if(r.impact&&!r.reduced)box(g,'rgba(255,87,54,'+(.21*r.impact)+')',0,0,w,h);
   g.restore();
 }

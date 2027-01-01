@@ -16,7 +16,7 @@ small{display:block;font:700 10px system-ui;letter-spacing:.14em;opacity:.82}
 nav{top:calc(var(--top) + 78px);gap:10px}nav button{flex:1;padding:10px 0;font-size:16px}
 .chosen{color:#090c21;background:#e6ff60;border-bottom:4px solid white}
 #cue{position:absolute;top:29%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#090c21eb;padding:8px 12px;border-radius:4px;font-size:14px;color:#e6ff60}
-#cue:empty{display:none}
+#cue.urgent{background:#bd1635;color:white}#delta{color:#e6ff60}#cue:empty{display:none}
 footer{bottom:var(--bottom);flex-wrap:wrap;gap:8px}
 #meter{width:100%;display:flex;align-items:center;gap:10px;font-size:11px}
 #tank{height:7px;flex:1;background:#111830;color:#62eaff;transform:skewX(-18deg)}
@@ -37,7 +37,7 @@ p{grid-column:span 2;margin:0 0 5px;text-align:center;font-size:12px;letter-spac
 </style></head>
 <body><main><canvas></canvas>
 <section id="hud" hidden>
-<header><b id="speed"></b><span>KM/H<small id="zone"></small></span><time></time><button id="pause" aria-label="Pause">Ⅱ</button></header>
+<header><b id="speed"></b><span>KM/H<small id="zone"></small></span><div><time></time><small id="delta"></small></div><button id="pause" aria-label="Pause">Ⅱ</button></header>
 <div id="progress"><i></i></div>
 <nav hidden><button id="left"></button><button id="right"></button></nav>
 <div id="cue"></div>
