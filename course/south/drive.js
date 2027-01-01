@@ -2,6 +2,7 @@ import {installPropulsion,boostTick,cutBoost,interruptGesture,recharge} from '..
 import {specs} from '../powertrain.js';
 import {createCareer,CAREER_KEY} from '../career.js';
 import {sweptContact} from '../contacts.js';
+import {rampTick} from './ramp.js';
 import {sample,turns} from './road.js';
 
 export const dt=1/120, finish=2100, forks=[400,1300];
@@ -13,9 +14,9 @@ export function readGarage(storage){
   return {model:profile.model,level:profile.cars[profile.model].level};
 }
 export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
-  const cop={type:'cop',s:60,x:3.6,speed:32,active:true};
+  const cop={picks:[null,null],type:'cop',s:60,x:3.6,speed:32,active:true};
   const r={state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
-    splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
+    rampSelected:false,airTime:0,driftMetres:0,height:0,pitch:0,ramp:'ground',airborne:false,landTime:-5,splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
     grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
     cars:traffic?[cop,{type:'truck',s:310,x:-3.7,speed:19,picks:[0,0]},{type:'truck',s:940,x:3.6,speed:24,picks:[0,0]},{type:'truck',s:440,x:0,speed:14,picks:[1,1]},{type:'truck',s:1090,x:0,speed:14,picks:[1,1]}]:[],
     cops:traffic?[cop]:[],playTaunts:false,pressure:0,seed:89};
@@ -25,8 +26,14 @@ export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
 export function junction(r){
   return forks.findIndex(s=>r.s>=s-365&&r.s<s-55);
 }
+export function rampWindow(r){return r.s>=1540&&r.s<1775}
 export function choose(r,side){
-  if(r.phase!=='DRIVE'||r.state!=='RACE'||![0,1].includes(side))return;
+  if(r.airborne||r.ramp==='climb'||r.phase!=='DRIVE'||r.state!=='RACE'||![0,1].includes(side))return;
+  if(rampWindow(r)){
+    r.rampSelected=side===0;
+    return;
+  }
+  if(r.s>=1775&&r.s<1960)return;
   const i=junction(r);
   if(i>=0)r.picks[i]=side;
   else if(!forks.some(s=>r.s>=s-55&&r.s<s+20))r.lane=clamp(r.lane+side*2-1,-1,1);
@@ -52,11 +59,14 @@ export function contact(r,normal,wall=true){
   }else r.speed*=.69;
 }
 function trafficTick(r,oldS,oldX){
-  r.draft=0;
+  r.draft=0;r.rear=null;
   for(const car of r.cars){
     const before=car.s,prevX=car.x;
     if(car.type==='cop'){
-      const exposed=r.picks[r.s<1100?0:1]===1;
+      // A patrol commits at its own fork. The player can decoy it and switch.
+      for(let i=0;i<2;i++)if(car.picks[i]===null&&car.s>=forks[i]-78)
+        car.picks[i]=r.picks[i]??1;
+      const exposed=car.picks[car.s<1100?0:1]===1;
       car.speed=clamp(39+(r.s-car.s)*.16+(exposed?9:0),24,61);
       car.x+=clamp((exposed?2.45:3.6)-car.x,-dt*2,dt*2);
     }
@@ -64,9 +74,11 @@ function trafficTick(r,oldS,oldX){
     const route=car.picks??r.picks;
     const here=sample(car.s,r.picks),there=sample(car.s,route);
     const shift=there.x-here.x;
-    const touch=Math.abs(there.y-here.y)<2.5&&sweptContact(before-oldS,prevX-oldX+shift,car.s-r.s,car.x-r.x+shift,5,2.1);
+    const touch=Math.abs(there.y-here.y-r.height)<2.5&&sweptContact(before-oldS,prevX-oldX+shift,car.s-r.s,car.x-r.x+shift,5,2.1);
     const gap=car.s-r.s,lateral=Math.abs(car.x-r.x+shift);
-    if(Math.abs(there.y-here.y)<2.5&&r.phase==='DRIVE'){
+    if(Math.abs(there.y-here.y-r.height)<2.5&&r.phase==='DRIVE'){
+      if(gap<0&&gap> -38&&lateral<8&&(!r.rear||-gap<r.rear.distance))
+        r.rear={distance:-gap,x:car.x-r.x+shift,type:car.type};
       if(gap>9&&gap<42&&lateral<1.6&&r.speed>car.speed&&!r.boosting){
         const gain=Math.min(9-(car.drafted||0),6*dt);
         if(gain>0){r.draft=1;recharge(r,gain);car.drafted=(car.drafted||0)+gain}
@@ -93,13 +105,15 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
       r.speed*=.96;r.yaw+=dt*4;
       if(r.timer<=0){
         r.phase='RECOVER';r.timer=.58;r.speed=18;r.yaw=r.vx=0;
-        r.lane=[0,-1,1].find(l=>r.cars.every(c=>Math.abs(c.s-r.s)>8||Math.abs(c.x-l*3.4)>2.2))??0;
+        r.lane=(r.s>=1540?[0,1]:[0,-1,1]).find(l=>r.cars.every(c=>Math.abs(c.s-r.s)>8||Math.abs(c.x-l*3.4)>2.2))??0;
         r.x=r.lane*3.4;
       }
     }else if(r.timer<=0){r.phase='DRIVE';r.grace=.9}
     trafficTick(r,oldS,oldX);return;
   }
   for(const [i,s] of forks.entries())if(r.s>=s-55&&r.picks[i]===null)r.picks[i]=0;
+  if(r.s>=1615&&r.s<1840)r.lane=r.rampSelected?-1:0;
+  if(r.ramp==='missed'&&r.s<1950)r.lane=0;
   const road=sample(r.s,r.picks),a=advice(r),d=r.drive;
   const push=boostTick(r,dt,{brake},now);
   r.hold=brake?r.hold+dt:0;
@@ -108,7 +122,7 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   r.driftBlend+=((r.drifting?1:0)-r.driftBlend)*dt*9;
   const cap=push?d.boostSpeed+push.extra:d.speed;
   const acc=brake?-(r.drifting?4:d.braking*road.grip):r.speed>cap?-9:d.acceleration*(push?.push??1);
-  r.speed=clamp(r.speed+acc*dt,12,Math.max(r.speed,cap));
+  if(!r.airborne)r.speed=clamp(r.speed+acc*dt,12,Math.max(r.speed,cap));
   const demand=r.speed**2*Math.abs(road.k);
   const deficit=Math.max(0,demand-14*road.grip*(r.drifting?1.48:1)*(push?.grip??1));
   const slip=-Math.sign(road.k)*deficit*2.15;
@@ -122,6 +136,19 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
     const normal=Math.abs(r.vx);
     r.x=Math.sign(r.x)*(road.width-1.05);r.vx*=-.2;r.lane=0;
     contact(r,normal);
+  }
+  if(r.drifting)r.driftMetres+=r.speed*dt;
+  const flight=r.airborne;
+  if(flight)r.airTime+=dt;
+  if(rampTick(r,oldS,dt)==='wreck'){
+    r.splits.length=Math.min(18,r.splits.length);
+    contact(r,14);
+    trafficTick(r,r.s,r.x);return;
+  }
+  if(flight&&r.ramp==='landed'){
+    r.landingGain=Math.min(87-r.speed,5);r.speed+=r.landingGain;
+    r.landTime=r.time;
+    recharge(r,15);
   }
   trafficTick(r,oldS,oldX);
   const t=turns(r.picks)[r.exits.length];

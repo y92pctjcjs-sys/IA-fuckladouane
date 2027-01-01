@@ -96,3 +96,29 @@ test('South • clean drift earns once on release and cannot farm the straight',
  for(let i=0;i<60;i++)tick(r,true);
  assert.equal(r.nitro,reserve);assert.equal(r.drifting,false);
 });
+
+test('South • manual ramp, aerial obstacle and missed launch never skip a split',()=>{
+ for(const mode of ['road','boost','slow']){
+  const r=start();let fired=false,peak=0,misses=0;
+  while(r.time<65&&r.state==='RACE'){
+    if(r.s>=1640&&r.s<1700&&mode!=='road')choose(r,0);
+    if(mode==='boost'&&r.s>=1760&&!fired){queueNitro(r,r.time*1000);fired=true}
+    const was=r.phase;
+    tick(r,!!advice(r)?.now);
+    if(r.phase==='WRECK'&&was!=='WRECK')misses++;
+    peak=Math.max(peak,r.height);
+  }
+  assert.equal(r.state,'DONE');assert.equal(r.splits.length,21);
+  assert.equal(misses,mode==='slow'?1:0);
+  assert.equal(r.ramp,mode==='boost'?'landed':mode==='slow'?'missed':'ground');
+  assert.equal(peak>4,mode==='boost');assert.equal(r.height,0);
+ }
+});
+
+test('South • patrol cannot jump between decks after choosing an exit',()=>{
+ const r=start(),cop=r.cops[0];r.s=240;cop.s=324;
+ choose(r,1);tick(r);assert.equal(cop.picks[0],1);
+ choose(r,0);assert.equal(r.picks[0],0);
+ while(r.s<670)tick(r,!!advice(r)?.now);
+ assert.equal(cop.picks[0],1);assert.equal(r.hitSerial,0);
+});

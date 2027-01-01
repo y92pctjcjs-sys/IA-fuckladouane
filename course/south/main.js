@@ -1,4 +1,4 @@
-import {start,dt,finish,tick,junction,choose,advice,readGarage} from './drive.js';
+import {start,dt,finish,tick,junction,choose,advice,rampWindow,readGarage} from './drive.js';
 import {draw} from './view.js';
 import {indicator} from '../nitro-hud.js';
 import {interruptGesture,queueNitro} from '../propulsion.js';
@@ -6,7 +6,7 @@ import {createAudio} from '../audio.js';
 import {CATALOG} from '../career.js';
 
 const $=q=>document.querySelector(q),put=(q,t)=>{const el=$(q);if(el.textContent!==String(t))el.textContent=t};
-const routes=[['FRET','VIADUC'],['SERVICE','EXPRESS']], hints=[['SERRÉ','EXPOSÉ'],['MOUILLÉ','PATROUILLE']];
+const routes=[['FRET','VIADUC'],['SERVICE','EXPRESS'],['RAMPE','QUAI']], hints=[['SERRÉ','EXPOSÉ'],['MOUILLÉ','PATROUILLE'],['188 KM/H MIN','AU SOL']];
 import {createSplits} from './timing.js';
 const records=createSplits(),motion=matchMedia('(prefers-reduced-motion: reduce)');
 const signed=g=>(g>0?'+':'')+g.toFixed(2)+' S';
@@ -44,17 +44,22 @@ addEventListener('pointerdown',e=>{
   if(b){
     if(b.id==='brake')brakes.add(e.pointerId);
     if(b.id==='gas')nitro(e.timeStamp);
-    if(b.id==='left'||b.id==='right')choose(r,Number(b.id==='right'));
+    if(b.id==='left'||b.id==='right'){
+      choose(r,Number(b.id==='right'));
+      audio.courseCue(b.id==='left'?1:-1);
+    }
     b.setPointerCapture(e.pointerId);
   }else if(e.clientY>innerHeight*.45&&e.clientX>16&&e.clientX<innerWidth-16)
-    anchors.set(e.pointerId,[e.clientX,e.clientY,junction(r)]);
+    anchors.set(e.pointerId,[e.clientX,e.clientY,rampWindow(r)?2:junction(r)]);
 });
 function release(e){
   brakes.delete(e.pointerId);
   const a=anchors.get(e.pointerId);anchors.delete(e.pointerId);
-  if(!running||!a||e.type!=='pointerup'||a[2]!==junction(r))return;
+  if(!running||!a||e.type!=='pointerup'||a[2]!==(rampWindow(r)?2:junction(r)))return;
   const dx=e.clientX-a[0];
-  if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(e.clientY-a[1]))choose(r,Number(dx>0));
+  if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(e.clientY-a[1])){
+    choose(r,Number(dx>0));audio.courseCue(-Math.sign(dx));
+  }
 }
 for(const t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,release);
 addEventListener('keydown',e=>{
@@ -84,20 +89,24 @@ function paint(){
   put('#speed',Math.round(r.speed*3.6));put('time',r.time.toFixed(2)+' S');
   put('#zone',r.s<400?'PORT SUD':r.s<900?routes[0][r.picks[0]]:r.s<1300?'CONTRÔLE':r.s<1800?routes[1][r.picks[1]]:'EST');
   $('#progress i').style.width=100*r.s/finish+'%';
-  const i=junction(r);$('nav').hidden=i<0;
+  const i=rampWindow(r)?2:junction(r);$('nav').hidden=i<0;
   if(i>=0)for(const [j,id] of ['#left','#right'].entries()){
     const b=$(id),label=routes[i][j];
-    if(b.dataset.name!==label){b.dataset.name=label;b.innerHTML='<svg width="22" height="16" viewBox="0 0 22 16"><path transform="'+(j?'translate(22 0) scale(-1 1)':'')+'" d="M16 16V11Q16 5 10 5H3M8 1L3 5L8 10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>'}
-    b.classList.toggle('chosen',(r.picks[i]??0)===j);
+    if(b.dataset.name!==label){b.dataset.name=label;b.innerHTML=i===2?'<svg width="24" height="16" viewBox="0 0 24 16"><path d="'+(j?'M1 12H20M15 7L20 12L15 16':'M21 14L4 3M11 3H4V10')+'" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>':'<svg width="22" height="16" viewBox="0 0 22 16"><path transform="'+(j?'translate(22 0) scale(-1 1)':'')+'" d="M16 16V11Q16 5 10 5H3M8 1L3 5L8 10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>'}
+    b.classList.toggle('chosen',(i===2?Number(!r.rampSelected):(r.picks[i]??0))===j);
   }
-  const a=advice(r),cue=r.phase==='WRECK'?'IMPACT':r.phase==='RECOVER'?'REMISE EN PISTE':
+  const a=advice(r),cue=r.phase==='WRECK'?(r.ramp==='missed'?'RAMPE MANQUÉE':'IMPACT'):r.phase==='RECOVER'?'REMISE EN PISTE':
     r.drifting&&a&&a.gap< -28?'RELÂCHE':r.drifting?'DÉRIVE':a?.now?'FREINE':
     a&&a.gap<Math.max(3*r.speed,a.braking+1.6*r.speed)&&a.gap>0?
     (a.turn.k>0?'DROITE  ':'GAUCHE  ')+Math.round(a.gap)+' M · '+Math.round(a.target*3.6)+' KM/H':
-    r.exits.some(e=>r.time-e.time<1)&&!r.boosting?'RELANCE':
+    r.exits.some(e=>r.time-e.time<1)&&!r.boosting&&!r.rampSelected?'RELANCE':
+    r.airborne?'VOL  '+r.airTime.toFixed(2)+' S':
+    r.time-r.landTime<1?'RÉCEPTION  ·  +'+Math.round(r.landingGain*3.6)+' KM/H':
+    r.rampSelected&&r.ramp!=='missed'&&r.s>=1610&&r.s<1890?(r.speed<52?'NITRO · 188 KM/H MIN':'RAMPE  '+Math.ceil(1890-r.s)+' M'):
     r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
     i>=0?'CHOISIS TA VOIE':r.s>1930?'POSTE EST · '+Math.ceil(finish-r.s)+' M':'';
   $('#cue').classList.toggle('urgent',cue==='FREINE'||cue==='IMPACT');
+  put('#skill',r.drifting?'DÉRIVE   '+Math.floor(r.driftMetres)+' M':r.airborne?'ALT.  '+r.height.toFixed(1)+' M':'');
   put('#cue',cue);
   const status=indicator(r),active=status.key==='collapse';
   put('#mode',status.key==='armed'?'STANDARD · '+status.label:status.label);
@@ -118,7 +127,7 @@ function loop(now){
   if(r.state==='DONE'){
     const delta=records.finish(r);
     const comparison=delta==null?'RÉFÉRENCE DU TRAJET':'ÉCART AU RECORD   '+signed(delta);
-    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+comparison,'REJOUER　→');
+    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+Math.floor(r.driftMetres)+' M DE DÉRIVE   /   '+r.airTime.toFixed(2)+' S EN VOL\n'+comparison,'REJOUER　→');
   }else frame=requestAnimationFrame(loop);
 }
 draw($('canvas'),r);

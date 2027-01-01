@@ -1,3 +1,4 @@
+import {rampHeight} from './ramp.js';
 import {sample} from './road.js';
 
 // The strip renderer works in road metres and CSS pixels. All scenery is
@@ -175,10 +176,13 @@ export function draw(canvas,r){
   const p=r.picks,here=sample(r.s,p),ahead=sample(r.s+13,p);
   const theta=(ahead.x-here.x)/13,tilt=(ahead.y-here.y)/13;
   const F=Math.min(h*.66,w*1.27)*(r.boosting&&!r.reduced?.91:1), z=F/Math.min(h*.081,w*.174);
-  const height=h*.27*z/F;
+  const elevation=r.height||0;
+  // Follow most of the climb, keeping the landing line in the lower half.
+  const height=h*.27*z/F+elevation*.84;
+  const pitchOffset=r.reduced?0:(r.pitch||0)*F*.24;
   const project=(s,route)=>{
     const a=sample(s,route),t=s-r.s,k=F/(t+z);
-    return {...a,x:mid+(a.x-here.x-r.x*.82-theta*t)*k,y:horizon+(height+here.y-a.y+tilt*t)*k,k};
+    return {...a,x:mid+(a.x-here.x-r.x*.82-theta*t)*k,y:horizon+pitchOffset+(height+here.y-a.y+tilt*t)*k,k};
   };
   g.save();
   if(r.impact&&!r.reduced)g.translate(sin(125*r.time)*3*r.impact,cos(96*r.time)*4*r.impact);
@@ -203,6 +207,24 @@ export function draw(canvas,r){
           palm(g,x+d*v.k*1.7,v.y,v.k*(s>1100?1.32:.86),-d);
         }
       }
+    }
+    if(s>=1840&&s<1890){
+      const ay=a.y-rampHeight(s)*a.k,by=b.y-rampHeight(s+2)*b.k;
+      const left=a.x-5.06*a.k,right=a.x-1.74*a.k;
+      const l=b.x-5.06*b.k,u=b.x-1.74*b.k;
+      poly(g,'#090e22',right,a.y,u,b.y,u,by,right,ay);
+      poly(g,s%8===0?'#364663':'#182336',left,ay,right,ay,u,by,l,by);
+      for(const d of [-5,-1.85])poly(g,'#baff36',a.x+d*a.k,ay,a.x+(d+.11)*a.k,ay,b.x+(d+.11)*b.k,by,b.x+d*b.k,by);
+      if(s%6===0){
+        const x=a.x-3.4*a.k;
+        poly(g,'#e6ff60',x-a.k,ay,x,by,x+a.k,ay,x,by+(ay-by)*.46);
+      }
+    }
+    if(s===1934&&s>r.s-1){
+      g.save();g.translate(a.x-3.4*a.k,a.y);g.scale(a.k/40,a.k/40);
+      box(g,'#0e122a',-66,-104,132,104);
+      for(let j=0;j<4;j++)poly(g,'#ff553b',-65+j*32,-104,-50+j*32,-104,-65+j*32,-80,-80+j*32,-80);
+      g.fillStyle='white';g.font='900 18px sans-serif';g.textAlign='center';g.fillText('SAISIE',0,-44);g.restore();
     }
     if((s===400||s===1300||s===2100)&&s>=r.s-1){
       const end=s===2100,idx=s===400?0:1;
@@ -231,7 +253,34 @@ export function draw(canvas,r){
       poly(g,'#8efaff77',mid+n*q,horizon+n*y,mid+(n+.21)*q,horizon+(n+.21)*y,mid+n*q+1,horizon+n*y+1);
     }
   }
-  vehicle(g,mid+r.x*.18*F/z,h*.67,F/z,'player',r);
+  const carX=mid+r.x*.18*F/z;
+  if(r.airborne)oval(g,'#06071ba0',carX,h*.67+elevation*.84*F/z,1.3*F/z,.21*F/z);
+  const settle=r.reduced?0:Math.max(0,1-(r.time-r.landTime)*3);
+  const wheels=h*.67-elevation*.16*F/z+pitchOffset+settle*5;
+  g.save();
+  if(r.phase==='WRECK'&&!r.reduced){
+    const t=clamp(1-r.timer/.55,0,1);
+    g.translate(carX,wheels);g.rotate(.26*sin(Math.PI*2*t));g.translate(-carX,-wheels);
+    for(let i=0;i<30;i++){
+      const side=i%2?1:-1, distance=w*(.1+.012*i)*t;
+      const x=carX+side*(.8*F/z+distance),y=wheels-h*(.04+(.1+.018*(i%9))*t-.26*t*t);
+      poly(g,i%3?'#ffe9a8':'#ff6231',x,y,x-side*w*.032,y+3,x,y+2);
+    }
+  }
+  if(r.phase==='RECOVER'){
+    g.globalAlpha=.58+.42*(1-r.timer/.58);
+    const y=wheels-(1-r.timer/.58)*1.5*F/z;
+    box(g,'#93f5ff',carX-1.28*F/z,y,2.56*F/z,3);
+  }
+  vehicle(g,carX,wheels,F/z,'player',r);
+  g.restore();
+  if(r.rear){
+    const x=mid+clamp(r.rear.x/7,-1,1)*w*.36,y=h*.68;
+    const c=r.rear.type==='cop'?'#ff3656':'#ffeeb1';
+    g.globalAlpha=clamp(1.3-r.rear.distance/40,.45,1);
+    poly(g,'#0e071d',x-11,y-3,x+11,y-3,x,y+11);
+    poly(g,c,x-8,y-2,x+8,y-2,x,y+8);g.globalAlpha=1;
+  }
   if(r.impact&&!r.reduced)box(g,'rgba(255,87,54,'+(.21*r.impact)+')',0,0,w,h);
   g.restore();
 }
