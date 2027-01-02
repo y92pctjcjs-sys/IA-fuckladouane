@@ -1,6 +1,7 @@
 import {gate} from './declaration.js';
 import {rampHeight} from './ramp.js';
-import {sample} from './road.js';
+import * as desert from './canyon-view.js';
+import {readers} from './routes.js';
 
 // The strip renderer works in road metres and CSS pixels. All scenery is
 // indexed by chainage so that it stays put when the simulation is paused.
@@ -173,7 +174,8 @@ export function draw(canvas,r){
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
   const g=canvas.getContext('2d'),mid=w/2, horizon=h*.4;
   g.setTransform(W/w,0,0,H/h,0,0);
-  g.drawImage(backdrop(canvas,w,h),0,0,w,h);
+  const {sample,forks,finish}=r.route;
+  g.drawImage((r.canyon?desert.backdrop:backdrop)(canvas,w,h),0,0,w,h);
   const p=r.picks,here=sample(r.s,p),ahead=sample(r.s+13,p);
   const theta=(ahead.x-here.x)/13,tilt=(ahead.y-here.y)/13;
   const F=Math.min(h*.66,w*1.27)*(r.boosting&&!r.reduced?.91:1), z=F/Math.min(h*.081,w*.174);
@@ -187,21 +189,33 @@ export function draw(canvas,r){
   };
   g.save();
   if(r.impact&&!r.reduced)g.translate(sin(125*r.time)*3*r.impact,cos(96*r.time)*4*r.impact);
-  const other=[p[0]===1?0:1,p[1]===1?0:1],base=Math.floor(r.s/2)*2;
+  const other=p.map(v=>v===1?0:1),base=Math.floor(r.s/2)*2;
   let b=project(base+304,p);
   for(let s=base+302;s>=base-4;s-=2){
     if(s-r.s+z<=.2)break;
-    const a=project(s,p),i=s<1100?0:1,split=Math.abs(s-650-i*900)<249;
+    const a=project(s,p),i=forks.findIndex(f=>s>f&&s<f+500),split=i>=0;
     const c=split?project(s,other):a, separated=Math.abs(c.x-a.x)>a.k*14;
     const side=p[i]===1?1:-1;
-    if(split)strip(g,c,project(s+2,other),s,separated?0:-side);
+    if(split){
+      // On stacked roads only draw the alternate surface outside the
+      // active road silhouette. The elevated deck must not hide our lane.
+      const next=project(s+2,other);
+      if(r.canyon&&!separated){
+        const edge=a.x-side*a.width*a.k;
+        g.save();g.beginPath();g.rect(side>0?0:edge,0,side>0?Math.max(0,edge):Math.max(0,w-edge),h);g.clip();
+        strip(g,c,next,s,-side);g.restore();
+      }else strip(g,c,next,s,separated?0:-side);
+    }
     strip(g,a,b,s,split&&!separated?side:0);
+    if(r.canyon&&p[1]===0)desert.tunnel(g,a,b,s);
     if(s%24===0){
       for(const d of [-1,1]){
         const v=side===d?a:c;
         const x=v.x+d*(v.width+1)*v.k;
         if(x<-5*v.k||x>w+5*v.k)continue;
-        if(s%72===0){
+        if(r.canyon){
+          desert.landmark(g,x+d*v.k*1.7,v.y,v.k,-d,s);
+        }else if(s%72===0){
           box(g,'#110f29',x,v.y-7*v.k,.12*v.k,7*v.k);
           box(g,'#ffb981',x,v.y-7*v.k,-d*1.4*v.k,.13*v.k);
         }else if(v.y===a.y||separated){
@@ -209,7 +223,21 @@ export function draw(canvas,r){
         }
       }
     }
-    if(s===gate&&s>r.s-1){
+    if(r.canyon&&split&&p[i]===readers[i].branch){
+      const post=readers[i],x=a.x+3.4*post.lane*a.k;
+      if(s>post.s-32&&s<=post.s&&s%6===0){
+        const y=a.y,scale=a.k;
+        poly(g,'#e6ff60',x-scale,y,x,y-scale*.35,x+scale,y,x,y-scale*.17);
+      }
+      if(s===post.s&&s>=r.s){
+        g.save();g.translate(x,a.y);g.scale(a.k/40,a.k/40);
+        for(const d of [-1,1])box(g,'#e6ff60',d*56-3,-158,6,158);
+        box(g,'#e6ff60',-59,-182,118,32);
+        g.fillStyle='#061127';g.font='900 22px sans-serif';g.textAlign='center';g.fillText('VISA 0'+(i+1),0,-158);
+        g.restore();
+      }
+    }
+    if(!r.canyon&&s===gate&&s>r.s-1){
       g.save();g.translate(a.x-3.4*a.k,a.y);g.scale(a.k/40,a.k/40);
       box(g,'#0c0c19',-150,-227,12,227);
       box(g,'#081225',-150,-228,248,78);
@@ -228,7 +256,7 @@ export function draw(canvas,r){
       g.strokeStyle='#d53539';g.lineWidth=4;g.strokeRect(-25,29,53,21);
       g.restore();
     }
-    if(s>=1840&&s<1890){
+    if(!r.canyon&&s>=1840&&s<1890){
       const ay=a.y-rampHeight(s)*a.k,by=b.y-rampHeight(s+2)*b.k;
       const left=a.x-5.06*a.k,right=a.x-1.74*a.k;
       const l=b.x-5.06*b.k,u=b.x-1.74*b.k;
@@ -240,15 +268,15 @@ export function draw(canvas,r){
         poly(g,'#e6ff60',x-a.k,ay,x,by,x+a.k,ay,x,by+(ay-by)*.46);
       }
     }
-    if(s===1934&&s>r.s-1){
+    if(!r.canyon&&s===1934&&s>r.s-1){
       g.save();g.translate(a.x-3.4*a.k,a.y);g.scale(a.k/40,a.k/40);
       box(g,'#0e122a',-66,-104,132,104);
       for(let j=0;j<4;j++)poly(g,'#ff553b',-65+j*32,-104,-50+j*32,-104,-65+j*32,-80,-80+j*32,-80);
       g.fillStyle='white';g.font='900 18px sans-serif';g.textAlign='center';g.fillText('SAISIE',0,-44);g.restore();
     }
-    if((s===400||s===1300||s===2100)&&s>=r.s-1){
-      const end=s===2100,idx=s===400?0:1;
-      const names=end?['POSTE EST']:idx?['SERVICE','EXPRESS']:['FRET','VIADUC'];
+    if((forks.includes(s)||s===finish)&&s>=r.s-1){
+      const end=s===finish,idx=forks.indexOf(s);
+      const names=end?[r.route.end]:r.route.names[idx];
       g.save();g.translate(a.x,a.y);g.scale(a.k/40,a.k/40);
       for(const d of [-1,1])box(g,'#0c0c1a',d*294-6,-241,12,241);
       box(g,'#0c0c1a',-300,-244,600,57);

@@ -1,4 +1,4 @@
-import {start,dt,finish,tick,junction,choose,advice,rampWindow,readGarage} from './drive.js';
+import {start,dt,tick,junction,choose,advice,rampWindow,readGarage} from './drive.js';
 import {inspectionText} from './inspection.js';
 import {declarationCue} from './declaration.js';
 import {draw} from './view.js';
@@ -8,13 +8,23 @@ import {createAudio} from '../audio.js';
 import {CATALOG} from '../career.js';
 
 const $=q=>document.querySelector(q),put=(q,t)=>{const el=$(q);if(el.textContent!==String(t))el.textContent=t};
-const routes=[['FRET','VIADUC'],['SERVICE','EXPRESS'],['RAMPE','QUAI']], hints=[['SERRÉ','EXPOSÉ'],['MOUILLÉ','PATROUILLE'],['188 KM/H MIN','AU SOL']];
+import {zone,canyonCue} from './routes.js';
 import {createSplits} from './timing.js';
 const records=createSplits(),motion=matchMedia('(prefers-reduced-motion: reduce)');
 const signed=g=>(g>0?'+':'')+g.toFixed(2)+' S';
 const garage=readGarage(),audio=createAudio(pause),anchors=new Map(),input=controls();
-let r=start(garage),running=false,last=0,bank=0,reversed=false,frame=0,previous=[];
-put('#report',CATALOG[garage.model].name+'   /   2,1 KM   /   ESSAI LIBRE');
+const requested=new URLSearchParams(location.search).get('map');
+let r=start({...garage,map:requested==='south'?'south':'canyon'}),running=false,last=0,bank=0,reversed=false,frame=0,previous=[];
+function showTrack(){
+  put('h1',r.route.title);put('#map',r.canyon?'AUTRE TRACÉ  ·  SUD → EST':'AUTRE TRACÉ  ·  CANYON 89');
+  put('#report',CATALOG[garage.model].name+'   /   '+(r.canyon?'3,2 KM   /   6 VIRAGES':'2,1 KM   /   2 VIRAGES'));
+  put('#tip',r.canyon?'Vise les 3 portiques VISA. Balaye pour changer de file.':'Balaye pour changer de file. Freine avant la courbe.');
+  put('#go','PARTIR　→');draw($('canvas'),r);
+}
+$('#map').onclick=()=>{
+  if(running)return;
+  r=start({...garage,map:r.canyon?'south':'canyon'});audio.reset();showTrack();
+};
 function clear(){
   padBrake=false;input.reset(r);anchors.clear();
   $('#brake').classList.remove('down');
@@ -25,11 +35,13 @@ function menu(title,details,button){
   put('h1',title);put('#report',details);put('#go',button);
 }
 function pause(){
+  if(running)put('#map',r.canyon?'QUITTER POUR SUD → EST':'QUITTER POUR CANYON 89');
   if(running)menu('EN PAUSE',Math.floor(r.s)+' M    /    '+r.time.toFixed(2)+' S','REPRENDRE　→');
 }
 function go(){
   if(running)return;
-  if(r.state==='DONE'){r=start(garage);audio.reset()}
+  put('#map',r.canyon?'AUTRE TRACÉ  ·  SUD → EST':'AUTRE TRACÉ  ·  CANYON 89');
+  if(r.state==='DONE'){r=start({...garage,map:r.route.id});audio.reset()}
   $('#hud').hidden=false;$('#menu').hidden=true;running=true;
   last=performance.now();bank=0;audio.resume();frame=requestAnimationFrame(loop);
 }
@@ -39,6 +51,22 @@ $('#hand').onclick=()=>{
   put('#hand','FREIN À '+(reversed?'DROITE':'GAUCHE'));
 };
 $('#sound').onclick=async()=>put('#sound',await audio.toggle()?'SON ON':'SON OFF');
+// Some touch browsers suppress the first synthesized click after a swipe.
+// Handle a short tap once, leaving keyboard and mouse clicks intact.
+const menuPanel=$('#menu');
+let tapStart;
+menuPanel.addEventListener('touchstart',e=>{
+  const t=e.touches[0],button=e.target.closest('button');
+  tapStart=e.touches.length===1&&button?{button,x:t.clientX,y:t.clientY}:null;
+},{passive:true});
+menuPanel.addEventListener('touchcancel',()=>{tapStart=null});
+menuPanel.addEventListener('touchend',e=>{
+  const a=tapStart,t=e.changedTouches[0];tapStart=null;
+  if(!a||!e.cancelable)return;
+  e.preventDefault();
+  if(Math.hypot(t.clientX-a.x,t.clientY-a.y)<16&&
+      a.button.contains(document.elementFromPoint(t.clientX,t.clientY)))a.button.click();
+},{passive:false});
 function nitro(ms){if(running&&r.phase==='DRIVE')input.tap(ms)}
 addEventListener('pointerdown',e=>{
   if(!running)return;
@@ -88,20 +116,22 @@ function pad(){
   previous=keys;
 }
 function paint(){
+  const {names:routes,hints,finish}=r.route;
   r.reduced=motion.matches;
   draw($('canvas'),r);audio.update(r);
   const delta=records.gap(r);
   put('#delta',delta==null?'':signed(delta));
   put('#speed',Math.round(r.speed*3.6));put('time',r.time.toFixed(2)+' S');
-  put('#zone',r.s<400?'PORT SUD':r.s<900?routes[0][r.picks[0]]:r.s<1300?'CONTRÔLE':r.s<1800?routes[1][r.picks[1]]:'EST');
+  put('#zone',zone(r));
+  put('#visas',r.canyon?'VISAS  '+r.seals+'/3':'');
   $('#progress i').style.width=100*r.s/finish+'%';
   const i=rampWindow(r)?2:junction(r);$('nav').hidden=i<0;
   if(i>=0)for(const [j,id] of ['#left','#right'].entries()){
     const b=$(id),label=routes[i][j];
-    if(b.dataset.name!==label){b.dataset.name=label;b.innerHTML=i===2?'<svg width="24" height="16" viewBox="0 0 24 16"><path d="'+(j?'M1 12H20M15 7L20 12L15 16':'M21 14L4 3M11 3H4V10')+'" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>':'<svg width="22" height="16" viewBox="0 0 22 16"><path transform="'+(j?'translate(22 0) scale(-1 1)':'')+'" d="M16 16V11Q16 5 10 5H3M8 1L3 5L8 10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>'}
-    b.classList.toggle('chosen',(i===2?Number(!r.rampSelected):(r.picks[i]??0))===j);
+    if(b.dataset.name!==label){b.dataset.name=label;b.innerHTML=!r.canyon&&i===2?'<svg width="24" height="16" viewBox="0 0 24 16"><path d="'+(j?'M1 12H20M15 7L20 12L15 16':'M21 14L4 3M11 3H4V10')+'" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>':'<svg width="22" height="16" viewBox="0 0 22 16"><path transform="'+(j?'translate(22 0) scale(-1 1)':'')+'" d="M16 16V11Q16 5 10 5H3M8 1L3 5L8 10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'+label+'<small>'+hints[i][j]+'</small>'}
+    b.classList.toggle('chosen',(!r.canyon&&i===2?Number(!r.rampSelected):(r.picks[i]??0))===j);
   }
-  const scan=inspectionText(r);
+  const scan=r.canyon?canyonCue(r):inspectionText(r);
   put('#inspection',scan);
   $('#inspection').classList.toggle('scanning',r.inspection.phase==='reading');
   const a=advice(r),cue=r.phase==='WRECK'?(r.ramp==='missed'?'RAMPE MANQUÉE':'IMPACT'):r.phase==='RECOVER'?'REMISE EN PISTE':
@@ -110,13 +140,13 @@ function paint(){
     a?.now?'FREINE':
     a&&a.gap<Math.max(3*r.speed,a.braking+1.6*r.speed)&&a.gap>0?
     (a.turn.k>0?'DROITE  ':'GAUCHE  ')+Math.round(a.gap)+' M · '+Math.round(a.target*3.6)+' KM/H':
-    r.exits.some(e=>r.time-e.time<1)&&!r.boosting&&!r.rampSelected?'RELANCE':
+    !scan&&r.exits.some(e=>r.time-e.time<1)&&!r.boosting&&!r.rampSelected?'RELANCE':
     r.airborne?'VOL  '+r.airTime.toFixed(2)+' S':
     r.time-r.landTime<1?'RÉCEPTION  ·  +'+Math.round(r.landingGain*3.6)+' KM/H':
     r.inspection.phase==='checking'?'GARDE TA NITRO':
     r.rampSelected&&r.ramp!=='missed'&&r.s>=1610&&r.s<1890?(r.speed<52?'NITRO · 188 KM/H MIN':'RAMPE  '+Math.ceil(1890-r.s)+' M'):
-    declarationCue(r)|| (r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
-    i>=0?'CHOISIS TA VOIE':r.s>1930?'POSTE EST · '+Math.ceil(finish-r.s)+' M':'');
+    (!r.canyon&&declarationCue(r))|| (r.time-r.passTime<.75?'FRÔLEMENT':r.draft?'ASPIRATION · DÉCALE-TOI':
+    i>=0?'CHOISIS TA VOIE':r.s>finish-170?r.route.end+' · '+Math.ceil(finish-r.s)+' M':'');
   $('#cue').classList.toggle('urgent',cue==='FREINE'||cue==='IMPACT');
   put('#brakeLabel',r.drifting?'GLISSE':'FREIN');
   put('#brake small',r.drifting?(cue==='RELÂCHE'?'RELÂCHE':'MAINTIENS'):'MAINTENIR · DRIFT');
@@ -142,7 +172,20 @@ function loop(now){
   if(r.state==='DONE'){
     const delta=records.finish(r);
     const comparison=delta==null?'RÉFÉRENCE DU TRAJET':'ÉCART AU RECORD   '+signed(delta);
-    menu('REÇU '+r.time.toFixed(2)+' S',r.picks.map((p,i)=>routes[i][p]).join(' → ')+'\n'+r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT   /   '+r.inspection.stops+' CONTRÔLE\nSORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H\n'+Math.floor(r.driftMetres)+' M DE DÉRIVE   /   '+r.airTime.toFixed(2)+' S EN VOL\n'+(r.stamp==='escaped'?'VOTRE DÉCLARATION A PRIS LA FUITE.\n':'')+comparison,'REJOUER　→');
+    const lines=[
+      r.picks.map((p,i)=>r.route.names[i][p]).join(' → '),
+      r.wrecks+' ACCIDENT(S)   /   '+r.perfects+' PERFECT',
+      Math.floor(r.driftMetres)+' M DE DÉRIVE'
+    ];
+    if(r.canyon){
+      lines.push(r.seals===3?'3/3 VISAS · TRANSIT AUTORISÉ':r.seals+'/3 VISAS · DOSSIER INCOMPLET');
+    }else{
+      lines.push(r.inspection.stops+' CONTRÔLE   /   '+r.airTime.toFixed(2)+' S EN VOL');
+      lines.push('SORTIES   '+r.exits.map(e=>Math.round(e.speed*3.6)).join('  ·  ')+' KM/H');
+      if(r.stamp==='escaped')lines.push('VOTRE DÉCLARATION A PRIS LA FUITE.');
+    }
+    lines.push(comparison);
+    menu('REÇU '+r.time.toFixed(2)+' S',lines.join('\n'),'REJOUER　→');
   }else frame=requestAnimationFrame(loop);
 }
-draw($('canvas'),r);
+showTrack();

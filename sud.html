@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>FLD® — Sud → Est</title>
+<title>FLD® — SWAGISTAN</title>
 <style>
 *{box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#030511;color:#fff;font:700 13px system-ui;letter-spacing:.07em;font-variant-numeric:tabular-nums;overflow:hidden}
@@ -16,7 +16,7 @@ small{display:block;font:700 10px system-ui;letter-spacing:.14em;opacity:.82}
 nav{top:calc(var(--top) + 78px);gap:10px}nav button{flex:1;padding:10px 0;font-size:16px}
 .chosen{color:#090c21;background:#e6ff60;border-bottom:4px solid white}
 #cue{position:absolute;top:29%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#090c21eb;padding:8px 12px;border-radius:4px;font-size:14px;color:#e6ff60}
-#cue.urgent{background:#bd1635;color:white}#delta{color:#e6ff60}#skill{position:absolute;top:69%;left:0;right:0;text-align:center;text-shadow:0 2px 6px black;font-style:italic}#inspection{position:absolute;left:5%;right:5%;top:calc(var(--top) + 19%);text-align:center;font-size:12px;padding:6px;color:white;background:#071228e8;border-left:3px solid #6bffff}
+#cue.urgent{background:#bd1635;color:white}#visas,#delta{color:#e6ff60}#skill{position:absolute;top:69%;left:0;right:0;text-align:center;text-shadow:0 2px 6px black;font-style:italic}#inspection{position:absolute;left:5%;right:5%;top:calc(var(--top) + 18%);text-align:center;font-size:12px;padding:6px;color:white;background:#071228e8;border-left:3px solid #6bffff}
 #inspection.scanning{background:#9e1630;border-color:#ffc661}
 #inspection:empty,#cue:empty{display:none}
 footer{bottom:var(--bottom);flex-wrap:wrap;gap:8px}
@@ -33,13 +33,15 @@ article{top:calc(var(--top) + 3%);display:block}
 h1{font:italic 1000 clamp(34px,10vw,64px)/.95 Arial;letter-spacing:-.065em;margin:12px 0}
 #report{white-space:pre-line;line-height:1.55;text-shadow:0 1px 5px #000}
 aside{bottom:var(--bottom);display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#go{background:#e6ff60;color:#070b21;font:italic 1000 21px Arial;min-height:56px;grid-column:span 2}
+#map{grid-column:span 2;background:#090e22ea;color:white}#go{background:#e6ff60;color:#070b21;font:italic 1000 21px Arial;min-height:56px;grid-column:span 2}
 p{grid-column:span 2;margin:0 0 5px;text-align:center;font-size:12px;letter-spacing:0}
 @media(max-height:600px){article{top:5px}h1{margin:4px 0;font-size:26px}#report{font-size:11px}aside{bottom:4px;gap:3px}aside button,#go{min-height:36px;font-size:12px}p{display:none}nav{top:65px;right:36%}nav button{font-size:12px}#cue{top:35%}#controls button{height:45px;width:27%;font-size:15px}footer{bottom:4px}}
+@media(max-height:740px){#inspection{top:calc(var(--top) + 66px)}nav:not([hidden])~#inspection{display:none}#cue{top:31%}article{top:var(--top)}#report{font-size:11px}}
+@media(max-height:460px){#cue{top:43%}#report{line-height:1.15}aside{width:53%;left:auto}#controls button{font-size:13px}#controls small{font-size:8px}article{max-width:45%}}
 </style></head>
 <body><main><canvas></canvas>
 <section id="hud" hidden>
-<header><b id="speed"></b><span>KM/H<small id="zone"></small></span><div><time></time><small id="delta"></small></div><button id="pause" aria-label="Pause">Ⅱ</button></header>
+<header><b id="speed"></b><span>KM/H<small id="zone"></small></span><div><time></time><small id="visas"></small><small id="delta"></small></div><button id="pause" aria-label="Pause"><span style="display:inline-block;width:10px;height:13px;border-inline:3px solid currentColor"></span></button></header>
 <div id="progress"><i></i></div>
 <nav hidden><button id="left"></button><button id="right"></button></nav>
 <div id="inspection"></div><div id="cue"></div><div id="skill"></div>
@@ -47,7 +49,7 @@ p{grid-column:span 2;margin:0 0 5px;text-align:center;font-size:12px;letter-spac
 <div id="timing"><i id="marker"></i></div>
 <div id="controls"><button id="brake"><span id="brakeLabel">FREIN</span><small>MAINTENIR · DRIFT</small></button><button id="gas">NITRO<small>×2 · SURPUISSANCE</small></button></div></footer>
 </section>
-<section id="menu"><article>FLD®　/　SWAGISTAN　 01—02<h1>SUD → EST</h1><div id="report"></div></article>
-<aside><p>Balaye pour changer de file. Freine avant la courbe.<br>Retape la nitro dans le bleu pour un Perfect.</p>
-<button id="go">PARTIR　→</button><button id="hand">FREIN À GAUCHE</button><button id="sound">SON OFF</button></aside></section>
+<section id="menu"><article>FLD®　/　SWAGISTAN<h1>CANYON 89</h1><div id="report"></div></article>
+<aside><p id="tip"></p>
+<button id="go">PARTIR　→</button><button id="map"></button><button id="hand">FREIN À GAUCHE</button><button id="sound">SON OFF</button></aside></section>
 </main><script type="module" src="./course/south/main.js"></script></body></html>

@@ -1,5 +1,5 @@
 // Memory only. Compare like-for-like lines and engine settings.
-const key=r=>[r.drive.model,r.drive.level,...r.picks].join('/');
+const key=r=>[r.route.id,r.drive.model,r.drive.level,...r.picks].join('/');
 export function createSplits(){
   const best=new Map();
   function gap(r){

@@ -5,9 +5,9 @@ import {sweptContact} from '../contacts.js';
 import {inspect,newInspection} from './inspection.js';
 import {declaration} from './declaration.js';
 import {rampTick} from './ramp.js';
-import {sample,turns} from './road.js';
+import {south,canyon,canyonTick} from './routes.js';
 
-export const dt=1/120, finish=2100, forks=[400,1300];
+export const dt=1/120, finish=south.finish, forks=south.forks;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 export function readGarage(storage){
   let raw=null;
@@ -15,33 +15,41 @@ export function readGarage(storage){
   const profile=createCareer({getItem:()=>raw,setItem(){}},null).data;
   return {model:profile.model,level:profile.cars[profile.model].level};
 }
-export function start({model='gt',level=0,traffic=true,passiveRate=1.6}={}){
-  const cop={picks:[null,null],type:'cop',s:60,x:3.6,speed:32,active:true};
-  const r={inspection:newInspection(),stamp:null,form:null,state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
-    rampSelected:false,airTime:0,driftMetres:0,height:0,pitch:0,ramp:'ground',airborne:false,landTime:-5,splits:[],draft:0,passes:0,passTime:-5,picks:[null,null],nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
+export function start({map='south',model='gt',level=0,traffic=true,passiveRate=1.6}={}){
+  const route=map==='canyon'?canyon:south;
+  const cop={picks:route.forks.map(()=>null),type:'cop',s:60,x:3.6,speed:32,active:true};
+  const r={route,canyon:route===canyon,checks:[],seals:0,inspection:newInspection(),stamp:null,form:null,state:'RACE',drive:specs(model,level),s:0,time:0,speed:32,x:0,vx:0,yaw:0,lane:0,
+    rampSelected:false,airTime:0,driftMetres:0,height:0,pitch:0,ramp:'ground',airborne:false,landTime:-5,splits:[],draft:0,passes:0,passTime:-5,picks:route.forks.map(()=>null),nitro:100,boosting:false,heatKick:0,hitSerial:0,impact:0,phase:'DRIVE',
     scrub:0,slideLoss:0,turnDirty:false,releaseAt:null,exitPush:0,grace:0,hold:0,drifting:false,driftBlend:0,earned:0,exits:[],wrecks:0,
     cars:traffic?[cop,{type:'truck',s:310,x:-3.7,speed:19,picks:[0,0]},{type:'truck',s:940,x:3.6,speed:24,picks:[0,0]},{type:'truck',s:440,x:0,speed:14,picks:[1,1]},{type:'truck',s:1090,x:0,speed:14,picks:[1,1]}]:[],
     cops:traffic?[cop]:[],playTaunts:false,pressure:0,seed:89};
+  if(r.canyon&&traffic){
+    cop.s=102;cop.x=-3.6;
+    r.cars=[cop,...[
+      [190,3.55,20,[1,0,1]],[510,0,21,[1,1,1]],[956,-3.6,18,[0,0,1]],
+      [1430,0,22,[1,0,1]],[1830,-3.6,16,[1,1,0]]
+    ].map(([s,x,speed,picks])=>({type:'truck',s,x,speed,picks}))];
+  }
   installPropulsion(r);r.propulsion.impulseSeconds=1.85;r.propulsion.passiveRate=passiveRate;
   return r;
 }
 export function junction(r){
-  return forks.findIndex(s=>r.s>=s-365&&r.s<s-55);
+  return r.route.forks.findIndex(s=>r.s>=s-365&&r.s<s-55);
 }
-export function rampWindow(r){return r.s>=1540&&r.s<1775}
+export function rampWindow(r){return !r.canyon&&r.s>=1540&&r.s<1775}
 export function choose(r,side){
   if(r.airborne||r.ramp==='climb'||r.phase!=='DRIVE'||r.state!=='RACE'||![0,1].includes(side))return;
   if(rampWindow(r)){
     r.rampSelected=side===0;
     return;
   }
-  if(r.s>=1775&&r.s<1960)return;
+  if(!r.canyon&&r.s>=1775&&r.s<1960)return;
   const i=junction(r);
   if(i>=0)r.picks[i]=side;
-  else if(!forks.some(s=>r.s>=s-55&&r.s<s+20))r.lane=clamp(r.lane+side*2-1,-1,1);
+  else if(!r.route.forks.some(s=>r.s>=s-55&&r.s<s+20))r.lane=clamp(r.lane+side*2-1,-1,1);
 }
 export function advice(r){
-  const turn=turns(r.picks).find(t=>r.s<t.end);
+  const turn=r.route.turns(r.picks).find(t=>r.s<t.end);
   if(!turn)return null;
   const target=Math.sqrt(14*turn.grip/Math.abs(turn.k));
   const braking=Math.max(0,(r.speed**2-target**2)/(2*r.drive.braking*turn.grip));
@@ -62,15 +70,17 @@ export function contact(r,normal,wall=true){
   }else r.speed*=.69;
 }
 function trafficTick(r,oldS,oldX){
-  declaration(r,oldS,dt);
+  if(!r.canyon)declaration(r,oldS,dt);
+  const {forks,sample}=r.route;
   r.draft=0;r.rear=null;
   for(const car of r.cars){
     const before=car.s,prevX=car.x;
     if(car.type==='cop'){
       // A patrol commits at its own fork. The player can decoy it and switch.
-      for(let i=0;i<2;i++)if(car.picks[i]===null&&car.s>=forks[i]-78)
+      for(let i=0;i<forks.length;i++)if(car.picks[i]===null&&car.s>=forks[i]-78)
         car.picks[i]=r.form?.picks[i]??r.picks[i]??0;
-      const exposed=car.picks[car.s<1100?0:1]===1;
+      const current=r.canyon?(car.s<1450?0:car.s<2300?1:2):(car.s<1100?0:1);
+      const exposed=car.picks[current]===1;
       const target=r.form??r;
       car.speed=clamp(39+(target.s-car.s)*.16+(exposed?9:0),24,61);
       car.x+=clamp((r.form?.x??(exposed?2.45:3.6))-car.x,-dt*2,dt*2);
@@ -111,17 +121,17 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
       r.speed*=.96;r.yaw+=dt*4;
       if(r.timer<=0){
         r.phase='RECOVER';r.timer=.58;r.speed=18;r.yaw=r.vx=0;
-        r.lane=(r.s>=1540?[0,1]:[0,-1,1]).find(l=>r.cars.every(c=>Math.abs(c.s-r.s)>8||Math.abs(c.x-l*3.4)>2.2))??0;
+        r.lane=(!r.canyon&&r.s>=1540?[0,1]:[0,-1,1]).find(l=>r.cars.every(c=>Math.abs(c.s-r.s)>8||Math.abs(c.x-l*3.4)>2.2))??0;
         r.x=r.lane*3.4;
       }
     }else if(r.timer<=0){r.phase='DRIVE';r.grace=.9}
     trafficTick(r,oldS,oldX);return;
   }
-  for(const [i,s] of forks.entries())if(r.s>=s-55&&r.picks[i]===null)r.picks[i]=0;
-  if(r.s>=1615&&r.s<1840)r.lane=r.rampSelected?-1:0;
+  for(const [i,s] of r.route.forks.entries())if(r.s>=s-55&&r.picks[i]===null)r.picks[i]=0;
+  if(!r.canyon&&r.s>=1615&&r.s<1840)r.lane=r.rampSelected?-1:0;
   if(r.ramp==='missed'&&r.s<1950)r.lane=0;
-  const road=sample(r.s,r.picks),a=advice(r),d=r.drive;
-  inspect(r,dt);
+  const road=r.route.sample(r.s,r.picks),a=advice(r),d=r.drive;
+  if(!r.canyon)inspect(r,dt);
   const push=boostTick(r,dt,{brake},now);
   const wasSliding=r.drifting;
   r.hold=brake?r.hold+dt:0;
@@ -129,7 +139,7 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   r.drifting=!!(inTurn&&r.hold>.19&&r.speed>20&&r.speed>a.target*.76);
   if(wasSliding&&!brake&&a&&a.gap<=-24&&a.gap>=-49&&Math.abs(r.vx)<4&&!r.turnDirty)
     r.releaseAt=r.s;
-  if(r.s<turns(r.picks)[r.exits.length]?.start-25&&r.driftBlend<.01)r.turnDirty=false;
+  if(r.s<r.route.turns(r.picks)[r.exits.length]?.start-25&&r.driftBlend<.01)r.turnDirty=false;
   if(brake&&r.releaseAt!==null)r.releaseAt=null;
   r.driftBlend+=((r.drifting?1:0)-r.driftBlend)*dt*9;
   // Throttle returns over a short interval after an on-line exit.
@@ -152,7 +162,7 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
     r.speed=Math.max(12,r.speed-loss);r.scrub+=loss;
     if(r.scrub>2)r.slideLoss=Math.min(1.7,(r.scrub-2)*.34);
   }
-  const slip=-Math.sign(road.k)*deficit*2.15;
+  const slip=-Math.sign(road.k)*deficit*(r.canyon?3.2:2.15);
   const steer=clamp((3.4*r.lane-r.x)*3,-8,8);
   r.vx+=dt*(slip+(steer-r.vx)*(deficit>0?.85:d.grip*road.grip));
   r.x+=r.vx*dt;
@@ -167,7 +177,7 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
   if(r.drifting)r.driftMetres+=r.speed*dt;
   const flight=r.airborne;
   if(flight)r.airTime+=dt;
-  if(rampTick(r,oldS,dt)==='wreck'){
+  if(!r.canyon&&rampTick(r,oldS,dt)==='wreck'){
     r.splits.length=Math.min(18,r.splits.length);
     contact(r,14);
     trafficTick(r,r.s,r.x);return;
@@ -178,7 +188,8 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
     recharge(r,15);
   }
   trafficTick(r,oldS,oldX);
-  const t=turns(r.picks)[r.exits.length];
+  if(r.canyon)canyonTick(r,oldS,recharge);
+  const t=r.route.turns(r.picks)[r.exits.length];
   if(t&&r.s>=t.end+10&&r.phase==='DRIVE'&&Math.abs(r.vx)<2){
     const clean=r.earned>=6&&!brake&&!r.turnDirty;
     const precise=clean&&r.releaseAt!==null&&r.scrub<3.5&&Math.abs(r.x-3.4*r.lane)<1.25;
@@ -193,5 +204,5 @@ export function tick(r,brake=false,now=(r.time+dt)*1000){
     r.scrub=0;r.releaseAt=null;r.turnDirty=false;
   }
   if(r.s>=(r.splits.length+1)*100)r.splits.push(r.time);
-  if(r.s>=finish){r.state='DONE';r.s=finish}
+  if(r.s>=r.route.finish){r.state='DONE';r.s=r.route.finish}
 }
