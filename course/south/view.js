@@ -1,3 +1,6 @@
+import {opponent} from './duel.js';
+import {drawGap} from './gap.js';
+import {drawSpin} from './spin-view.js';
 import {gate} from './declaration.js';
 import {rampHeight} from './ramp.js';
 import * as desert from './canyon-view.js';
@@ -98,6 +101,8 @@ function vehicle(g,x,y,k,type,r){
     }
     g.restore();return;
   }
+  const series=type==='player'?r.series:0;
+  if(series)g.scale([1,.96,1.04,1.08][series],[1,1.08,1.05,.90][series]);
   const cop=type==='cop',boost=!cop&&r.boosting,turn=cop?0:clamp(r.yaw||0,-.52,.52);
   if(boost){
     for(let d of [-1,1]){
@@ -116,7 +121,7 @@ function vehicle(g,x,y,k,type,r){
     g.globalAlpha=1;
   }
   for(let d of [-1,1])box(g,'#050513',d*.88-.18,-.56,.36,.57);
-  const edge=cop?'#fbf8ff':'#c6c7ff';
+  const edge=cop?'#fbf8ff':r.paint||'#c6c7ff';
   poly(g,edge,-.98,-.77,-.67,-1.23,-.53,-1.29,.53,-1.29,.67,-1.23,.98,-.77);
   poly(g,fade(g,-1.26,-.77,'#211d44','#543158','#110d21'),-.84,-.81,-.6,-1.21,.6,-1.21,.84,-.81);
   poly(g,'#bb84a855',-.6,-1.2,.57,-1.2,-.68,-1.05);
@@ -131,19 +136,33 @@ function vehicle(g,x,y,k,type,r){
     oval(g,boost?'#edffff':'#040416',d*.69,-.225,.102,.062);
     if(cop)box(g,(r.reduced?0:r.time*9|0)%2===(d>0?1:0)?'#56dfff':'#ff203c',d*.25-.24,-1.41,.48,.12);
   }
-  if(!cop){
+  if(series===1){
+    box(g,edge,-.81,-.94,1.62,.055);
+  }else if(series===2){
+    for(const d of [-1,1])box(g,edge,d*.46-.09,-.90,.18,.18);
+    box(g,'#12162e',-.6,-1.34,1.2,.09);
+  }else if(series===3){
+    for(const d of [-1,1])poly(g,edge,d*1.14,-1.19,d*.82,-1.11,d*.70,-.83,d*.78,-.84);
+    box(g,edge,-1.14,-1.2,2.28,.05);
+  }else if(!cop){
     box(g,'#09081a',-1.15,-1.04,2.3,.081);
     box(g,'#d7c0fd',-1.15,-1.045,2.3,.018);
   }
   for(let i=-3;i<=3;i++)box(g,'#383555',i*.11,-.25,.025,.12);
   box(g,'#ece8ff',-.215,-.46,.43,.148);
-  if(!cop){g.save();g.scale(.01,.01);g.font='bold 12px monospace';g.textAlign='center';g.fillStyle='#141127';g.fillText('89',0,-34);g.restore();}
+  if(!cop){g.save();g.scale(.01,.01);g.font='bold 12px monospace';g.textAlign='center';g.fillStyle='#141127';g.fillText(['89','E / B','D89','XII'][series||0],0,-34);g.restore();}
   const light=boost?'#52efff':'#ff113a';
   box(g,light,-1,-.651,2,.034);
   for(let d of [-1,1]){
     const x=d*.78;
-    box(g,light,x-.245,-.68,.49,.108);
-    box(g,'#fff9e8',x-.227,-.651,.454,.034);
+    if(series===3){
+      for(const j of [0,1,2])box(g,light,x+d*j*.11-.14*d,-.73,.056,.21);
+    }else if(series===1){
+      for(const j of [0,1])oval(g,light,x+d*(j-.5)*.24,-.63,.092,.092);
+    }else{
+      box(g,light,x-.245,-.68,.49,.108);
+      box(g,'#fff9e8',x-.227,-.651,.454,.034);
+    }
     const glow=g.createRadialGradient(x,-.61,0,x,-.61,.48);
     glow.addColorStop(0,light+'bb');glow.addColorStop(1,light+'00');
     box(g,glow,x-.5,-1.11,1,1);
@@ -176,12 +195,20 @@ export function draw(canvas,r){
   g.setTransform(W/w,0,0,H/h,0,0);
   const {sample,forks,finish}=r.route;
   g.drawImage((r.canyon?desert.backdrop:backdrop)(canvas,w,h),0,0,w,h);
+  if(r.blackout){
+    box(g,fade(g,0,h*.56,'#060720','#2a1540','#10102a'),0,0,w,h);
+    for(let i=0;i<80;i++)box(g,'#fefaff',w*(1+sin(i*27))*.5,h*(.18+.16*cos(i*19)),1,1);
+    g.fillStyle='#ff5379';g.font='bold 11px monospace';g.textAlign='center';
+    g.fillText('404 / SOLEIL SAISI',mid,h*.32);
+  }
+  const ghost=opponent(r);
   const p=r.picks,here=sample(r.s,p),ahead=sample(r.s+13,p);
   const theta=(ahead.x-here.x)/13,tilt=(ahead.y-here.y)/13;
   const F=Math.min(h*.66,w*1.27)*(r.boosting&&!r.reduced?.91:1), z=F/Math.min(h*.081,w*.174);
   const elevation=r.height||0;
   // Follow most of the climb, keeping the landing line in the lower half.
   const height=h*.27*z/F+elevation*.84;
+  const bend=r.climb&&r.route.turns().find(t=>t.end>r.s);
   const pitchOffset=r.reduced?0:(r.pitch||0)*F*.24;
   const project=(s,route)=>{
     const a=sample(s,route),t=s-r.s,k=F/(t+z);
@@ -207,6 +234,14 @@ export function draw(canvas,r){
       }else strip(g,c,next,s,separated?0:-side);
     }
     strip(g,a,b,s,split&&!separated?side:0);
+    if(r.climb)drawGap(g,a,b,s);
+    if(bend&&s%16===0&&s>bend.start-58&&s<bend.end){
+      const d=Math.sign(bend.k), x=a.x-d*(a.width-.35)*a.k;
+      g.save();g.translate(x,a.y-a.k*1.65);g.scale(a.k*d,a.k);
+      box(g,'#0c0d23',-1,-.82,2,1.64);
+      poly(g,'#ecff4b',-.7,-.66,-.05,-.66,.68,0,-.05,.66,-.7,.66,.02,0);
+      g.restore();
+    }
     if(r.canyon&&p[1]===0)desert.tunnel(g,a,b,s);
     if(s%24===0){
       for(const d of [-1,1]){
@@ -214,6 +249,7 @@ export function draw(canvas,r){
         const x=v.x+d*(v.width+1)*v.k;
         if(x<-5*v.k||x>w+5*v.k)continue;
         if(r.canyon){
+          if(r.climb&&s%48!==0)continue;
           desert.landmark(g,x+d*v.k*1.7,v.y,v.k,-d,s);
         }else if(s%72===0){
           box(g,'#110f29',x,v.y-7*v.k,.12*v.k,7*v.k);
@@ -256,7 +292,7 @@ export function draw(canvas,r){
       g.strokeStyle='#d53539';g.lineWidth=4;g.strokeRect(-25,29,53,21);
       g.restore();
     }
-    if(!r.canyon&&s>=1840&&s<1890){
+    if((!r.canyon||r.climb)&&s>=1840&&s<1890){
       const ay=a.y-rampHeight(s)*a.k,by=b.y-rampHeight(s+2)*b.k;
       const left=a.x-5.06*a.k,right=a.x-1.74*a.k;
       const l=b.x-5.06*b.k,u=b.x-1.74*b.k;
@@ -268,7 +304,7 @@ export function draw(canvas,r){
         poly(g,'#e6ff60',x-a.k,ay,x,by,x+a.k,ay,x,by+(ay-by)*.46);
       }
     }
-    if(!r.canyon&&s===1934&&s>r.s-1){
+    if((!r.canyon||r.climb)&&s===1934&&s>r.s-1){
       g.save();g.translate(a.x-3.4*a.k,a.y);g.scale(a.k/40,a.k/40);
       box(g,'#0e122a',-66,-104,132,104);
       for(let j=0;j<4;j++)poly(g,'#ff553b',-65+j*32,-104,-50+j*32,-104,-65+j*32,-80,-80+j*32,-80);
@@ -287,6 +323,14 @@ export function draw(canvas,r){
         g.fillStyle=lit?'#06081a':'#ffffff';g.fillText(name,x,-205);
       });
       g.restore();
+    }
+    if(ghost&&ghost.s>=s&&ghost.s<s+2&&ghost.s>=r.s-1&&(ghost.s-r.s>2||Math.abs(ghost.x-r.x)>1.3)){
+      const v=project(ghost.s,p),x=v.x+ghost.x*v.k,y=v.y-ghost.height*v.k;
+      g.save();g.globalAlpha=.45;
+      const pose={...ghost,series:r.series,paint:r.paint,reduced:true,time:r.time};
+      if(ghost.spin)drawSpin(g,x,y,v.k,pose);
+      else vehicle(g,x,y,v.k,'player',pose);
+      g.fillStyle='#75ffff';g.textAlign='center';g.font='bold 11px Arial';g.fillText('J1',x,y-v.k*1.6);g.restore();
     }
     for(const car of r.cars){
       if(car.s<s||car.s>=s+2||car.s<r.s-2)continue;
@@ -320,7 +364,8 @@ export function draw(canvas,r){
     const y=wheels-(1-r.timer/.58)*1.5*F/z;
     box(g,'#93f5ff',carX-1.28*F/z,y,2.56*F/z,3);
   }
-  vehicle(g,carX,wheels,F/z,'player',r);
+  if(r.spin)drawSpin(g,carX,wheels,F/z,r);
+  else vehicle(g,carX,wheels,F/z,'player',r);
   g.restore();
   if(r.rear){
     const x=mid+clamp(r.rear.x/7,-1,1)*w*.36,y=h*.68;

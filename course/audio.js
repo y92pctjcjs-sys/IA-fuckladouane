@@ -47,7 +47,8 @@ export function engineTone(speed,previousGear=1){
  const load=Math.max(0,Math.min(1,(speed-limits[gear-1])/(limits[gear]-limits[gear-1])));
  return {gear,hz:34+load*40+gear*1.5,cutoff:180+load*160};
 }
-export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThis.AudioContext||globalThis.webkitAudioContext)()){
+export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThis.AudioContext||globalThis.webkitAudioContext)(),feedback){
+ let eventFX;
  let context,master,musicBus,fxBus,engineBus,engineFilter,compressor,engine,sub,siren,wind,skid,boost,tunnel,tunnelEcho;
  let active=false,userSuspended=false,timer=null,nextTime=0,nextStep=0,lastHit=0,lastSector=-1,lastArrival=false,lastReveal=0,gear=1;
  let latest={state:'MENU',s:0,time:0,speed:0,pressure:0,drifting:false,boosting:false,hitSerial:0};
@@ -67,6 +68,7 @@ export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThi
   context=makeContext();master=context.createGain();musicBus=context.createGain();fxBus=context.createGain();engineBus=context.createGain();engineFilter=context.createBiquadFilter();compressor=context.createDynamicsCompressor();
   compressor.threshold.value=-14;compressor.knee.value=16;compressor.ratio.value=5;compressor.attack.value=.008;compressor.release.value=.18;
   musicBus.connect(master);fxBus.connect(master);engineFilter.connect(engineBus);engineBus.connect(master);master.connect(compressor);compressor.connect(context.destination);
+  eventFX=feedback?.(context,fxBus);
   engineFilter.type='lowpass';engineFilter.frequency.value=260;engineFilter.Q.value=.45;
   // A quiet stereo echo gives the original arpeggios space without an external reverb file.
   for(const side of [-1,1]){
@@ -97,7 +99,7 @@ export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThi
   set(master,volumes.master*.65);set(musicBus,volumes.music);set(fxBus,volumes.effects);
   set(engineBus,volumes.engineEnabled?volumes.engine:0);
  }
- function stopTimer(){if(timer!==null){clearInterval(timer);timer=null;}}
+ function stopTimer(){eventFX?.stop();if(timer!==null){clearInterval(timer);timer=null;}}
  function cancelVoices(group=voices){for(const voice of [...group]){try{voice.source.stop();}catch{}voice.cleanup();}}
  function cue(name,now,side=0){
   const buffer=cues.get(name);
@@ -181,14 +183,15 @@ export function createAudio(onInterruption=()=>{},makeContext=()=>new (globalThi
    const nitroChanged=r.nitroSerial>lastNitro,downChanged=r.takedownSerial>lastTakedown;
    if(nitroChanged)lastNitro=r.nitroSerial;
    if(downChanged)lastTakedown=r.takedownSerial;
+   if(r.route)eventFX?.(r,active&&!userSuspended&&volumes.effects>0&&volumes.master>0);
    latest=r;if(!active||!context||context.state!=='running'||userSuspended)return;
    const on=r.state==='RACE',drive=victoryPose(r),departure=Boolean(drive?.departing&&r.state==='ARRIVAL'),fade=departure?Math.exp(-drive.elapsed*.42)*.5:0,now=context.currentTime,tone=engineTone(departure?drive.speed:r.speed,gear);gear=tone.gear;
-   smooth(engine.node.frequency,tone.hz,.11);smooth(sub.node.frequency,tone.hz*.5,.14);smooth(engineFilter.frequency,tone.cutoff,.12);
-   smooth(engine.gain.gain,on?.024:.024*fade);smooth(sub.gain.gain,on?.020:.020*fade);
+   smooth(engine.node.frequency,tone.hz,.11);smooth(sub.node.frequency,tone.hz*.5,.14);smooth(engineFilter.frequency,tone.cutoff*(r.climb?.68+.65*r.load:1),.12);
+   smooth(engine.gain.gain,on?(r.climb?.014+.017*r.load:.024):.024*fade);smooth(sub.gain.gain,on?.020:.020*fade);
    const inTunnel=r.inTunnel??(stageAt(r.s).kind==='tunnel');
    smooth(wind.gain.gain,on?(inTunnel?.008:.016)*(r.speed/55)**2:0);smooth(wind.filter.frequency,(inTunnel?280:500)+r.speed*(inTunnel?11:24));
    smooth(tunnelEcho.gain,on&&inTunnel?.25:0,.35);
-   smooth(skid.gain.gain,on&&r.drifting?.026*r.driftBlend: r.scraping?.015:0);
+   smooth(skid.gain.gain,on&&r.spin&&!r.airborne?.033:on&&r.drifting?.026*r.driftBlend: r.scraping?.015:0);
    if(on&&nitroChanged)cue(r.nitroCue,now);
    if(on&&downChanged)cue('takedown',now,r.takedownSide);
    const mode=r.propulsion?.mode;

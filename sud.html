@@ -38,18 +38,38 @@ p{grid-column:span 2;margin:0 0 5px;text-align:center;font-size:12px;letter-spac
 @media(max-height:600px){article{top:5px}h1{margin:4px 0;font-size:26px}#report{font-size:11px}aside{bottom:4px;gap:3px}aside button,#go{min-height:36px;font-size:12px}p{display:none}nav{top:65px;right:36%}nav button{font-size:12px}#cue{top:35%}#controls button{height:45px;width:27%;font-size:15px}footer{bottom:4px}}
 @media(max-height:740px){#inspection{top:calc(var(--top) + 66px)}nav:not([hidden])~#inspection{display:none}#cue{top:31%}article{top:var(--top)}#report{font-size:11px}}
 @media(max-height:460px){#cue{top:43%}#report{line-height:1.15}aside{width:53%;left:auto}#controls button{font-size:13px}#controls small{font-size:8px}article{max-width:45%}}
+#map{grid-column:auto;font-size:11px;padding:4px}#garage{color:#e6ff60}
+#mini{top:calc(var(--top) + 60px);left:0;width:95px;height:95px;pointer-events:none}
+#hud.climb #inspection{left:auto;right:5%;top:calc(var(--top) + 82px);font-size:11px;max-width:71%}
+#hud.climb #zone{font-size:10px}#hud.climb #visas{letter-spacing:.04em}
+#hud.climb #controls button{width:33%;font-size:17px;padding:4px}
+#controls small{letter-spacing:.03em}
+#pedal{background:#d7ff4b;color:#091022;border-bottom:4px solid #8eaa24}
+#pedal.down{background:#fff}
+#meter{display:grid;grid-template-columns:1fr auto;gap:4px 12px;filter:drop-shadow(0 2px 3px #040515);--tone:#49dcff}
+#mode{font:italic 900 13px Arial;color:var(--tone)}
+#tank{grid-row:2;grid-column:span 2;height:13px;border:1px solid #b2d8ff80;padding:2px;background:#0b0c22;position:relative}
+#tank i{background:linear-gradient(90deg,#2972ff,var(--tone) 75%,white);box-shadow:0 0 10px var(--tone)}
+#tank:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#090f28 0 10%)}
+#meter[data-state=collapse],#meter[data-state=overdrive]{--tone:#ff607b}
+#meter[data-state=window],#meter[data-state=perfect]{--tone:#deff55}
+#meter[data-state=recovery],#meter[data-state=depleted]{--tone:#ffb368}
+#timing{height:7px;background:linear-gradient(90deg,#16142d 55.26%,#50e5ff 55.26%,#efffff)}
+@media(max-height:700px){#skill{top:68%;font-size:10px}#mini{width:72px;height:72px}#hud.climb #controls button{height:52px;font-size:15px}#hud.climb #controls small{font-size:8px}#cue{top:29%;font-size:12px}footer{gap:4px}}
+#seize{position:absolute;top:24%;right:5%;border:3px outset #ddd;color:#050617;background:#c5c5c5;border-radius:0;font:700 12px monospace;transform:rotate(-5deg);box-shadow:4px 3px #3200ee}
+#duel{grid-column:span 2;color:#65faff}
 </style></head>
 <body><main><canvas></canvas>
 <section id="hud" hidden>
 <header><b id="speed"></b><span>KM/H<small id="zone"></small></span><div><time></time><small id="visas"></small><small id="delta"></small></div><button id="pause" aria-label="Pause"><span style="display:inline-block;width:10px;height:13px;border-inline:3px solid currentColor"></span></button></header>
 <div id="progress"><i></i></div>
-<nav hidden><button id="left"></button><button id="right"></button></nav>
-<div id="inspection"></div><div id="cue"></div><div id="skill"></div>
+<canvas id="mini" width="200" height="200" hidden></canvas><nav hidden><button id="left"></button><button id="right"></button></nav>
+<button id="seize" hidden>× soleil.exe</button><div id="inspection"></div><div id="cue"></div><div id="skill"></div>
 <footer><div id="meter"><strong id="mode"></strong><div id="tank"><i></i></div><b id="amount"></b></div>
 <div id="timing"><i id="marker"></i></div>
-<div id="controls"><button id="brake"><span id="brakeLabel">FREIN</span><small>MAINTENIR · DRIFT</small></button><button id="gas">NITRO<small>×2 · SURPUISSANCE</small></button></div></footer>
+<div id="controls"><button id="brake"><span id="brakeLabel">FREIN</span><small>MAINTENIR · DRIFT</small></button><button id="pedal" hidden>GAZ<small>MAINTENIR</small></button><button id="gas">NITRO<small>×2 · SURPUISSANCE</small></button></div></footer>
 </section>
 <section id="menu"><article>FLD®　/　SWAGISTAN<h1>CANYON 89</h1><div id="report"></div></article>
 <aside><p id="tip"></p>
-<button id="go">PARTIR　→</button><button id="map"></button><button id="hand">FREIN À GAUCHE</button><button id="sound">SON OFF</button></aside></section>
+<button id="duel" hidden>JOUEUR 2 · BATTRE LE FANTÔME</button><button id="go">PARTIR　→</button><button id="map"></button><button id="garage">GARAGE</button><button id="hand">FREIN À GAUCHE</button><button id="sound">SON OFF</button></aside></section>
 </main><script type="module" src="./course/south/main.js"></script></body></html>
